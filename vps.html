@@ -135,9 +135,12 @@
       <button class="tab-btn" onclick="selectTarget(8, this)">⑧ D-2</button>
     </div>
 
-    <div class="val-bar">
+<div class="val-bar">
       <span id="coord-readout">#1[ID:153808] pos="-0.80 0.00 -2.50"</span>
-      <button id="copy-btn" onclick="copyAllCoords()">📋 全コピー</button>
+      <div style="display:flex; gap:4px;">
+        <button id="summon-btn" onclick="summonInFront()" style="background:#f59e0b; color:#000; border:none; border-radius:6px; padding:4px 7px; font-size:11px; font-weight:bold; cursor:pointer;">🎯 目の前</button>
+        <button id="copy-btn" onclick="copyAllCoords()">📋 全コピー</button>
+      </div>
     </div>
 
     <div class="pad-grid">
@@ -289,7 +292,29 @@
       el.setAttribute('scale', { x: next, y: next, z: next });
       updateReadout();
     }
+// 選択中のキャラを「今カメラが向いている1.5m目の前」に強制召喚する
+    function summonInFront() {
+      const el = document.getElementById(`slot-${currentSlot}`);
+      const cam = document.getElementById('ar-camera').object3D;
+      const root = document.getElementById('vps-world-root').object3D;
+      if (!el || !cam || !root) return;
 
+      // カメラの1.5m前方のワールド座標を計算
+      const targetWorldPos = new THREE.Vector3(0, 0, -1.5);
+      cam.updateMatrixWorld();
+      targetWorldPos.applyMatrix4(cam.matrixWorld);
+
+      // vps-world-root基準のローカル座標に変換してセット
+      root.updateMatrixWorld();
+      const localPos = root.worldToLocal(targetWorldPos.clone());
+
+      el.setAttribute('position', {
+        x: Number(localPos.x.toFixed(2)),
+        y: Number(localPos.y.toFixed(2)),
+        z: Number(localPos.z.toFixed(2))
+      });
+      updateReadout();
+    }
     function updateReadout() {
       const el = document.getElementById(`slot-${currentSlot}`);
       const p = el.getAttribute('position');
