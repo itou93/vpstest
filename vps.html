@@ -3,14 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>電子計算機室 WebXR + Immersal 360度AR</title>
+  <title>Blender配置テスト 360度WebAR</title>
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; overflow: hidden; font-family: sans-serif; background: #000; user-select: none; }
-
-    /* WebXR非起動時のフォールバック用ビデオ */
+    body { margin: 0; overflow: hidden; font-family: sans-serif; background: #000; }
     #camera-video {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
       object-fit: cover; z-index: 0;
@@ -18,86 +15,17 @@
     a-scene {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1;
     }
-
-    /* WebXRのARモード中もHUDとリモコンを画面最前面に固定表示するオーバーレイ */
-    #ar-overlay {
-      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-      pointer-events: none; z-index: 9999;
-    }
-
     #hud {
-      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
-      width: 94%; max-width: 420px; pointer-events: auto;
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      width: 90%; max-width: 400px; z-index: 9999;
       background: rgba(15, 23, 42, 0.92); color: #fff;
-      padding: 10px 12px; border-radius: 12px; border: 2px solid #f59e0b;
-      font-size: 12px;
+      padding: 12px; border-radius: 12px; border: 2px solid #f59e0b;
+      text-align: center; font-size: 13px;
     }
-    .hud-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    #status-badge {
-      padding: 4px 10px; border-radius: 8px;
-      background: #f59e0b; color: #000; font-weight: bold; font-size: 11px;
-    }
-    .btn-sm {
-      border: none; border-radius: 8px; padding: 6px 10px;
-      font-weight: bold; font-size: 11px; cursor: pointer; color: #fff;
-    }
-    #xr-btn { background: #ec4899; }
-    #scan-btn { background: #10b981; }
-    #hud-info { margin-top: 5px; color: #cbd5e1; font-size: 11px; }
-
-    #controller {
-      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
-      width: 95%; max-width: 420px; pointer-events: auto;
-      background: rgba(15, 23, 42, 0.95); color: #fff;
-      padding: 10px 12px; border-radius: 16px; border: 1px solid #475569;
-      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.7);
-    }
-
-    .map-bar {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 6px;
-    }
-    .map-tab {
-      padding: 5px 2px; border-radius: 6px; border: 1px solid #475569;
-      background: #0f172a; color: #94a3b8; font-size: 10px; font-weight: bold; cursor: pointer;
-    }
-    .map-tab.active-map {
-      background: #0284c7; color: #fff; border-color: #38bdf8;
-    }
-
-    .target-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px;
-    }
-    .tab-btn {
-      padding: 6px 2px; border-radius: 7px; border: 2px solid transparent;
-      background: #1e293b; color: #cbd5e1; font-weight: bold; font-size: 10px;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: #ec4899; color: #fff; border-color: #fff;
-    }
-
-    .val-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      background: #1e293b; padding: 5px 8px; border-radius: 8px;
-      margin-bottom: 7px; font-family: monospace; font-size: 11px; color: #38bdf8;
-    }
-    #copy-btn {
-      background: #6366f1; color: #fff; border: none; border-radius: 6px;
-      padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer;
-    }
-
-    .pad-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
-    }
-    .pad-btn {
-      background: #334155; color: #f8fafc; border: 1px solid #475569;
-      border-radius: 8px; padding: 8px 2px; font-size: 11px; font-weight: bold;
-      cursor: pointer; text-align: center;
-    }
-    .pad-btn:active { background: #ec4899; color: #fff; }
-    .step-row {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-top: 6px; font-size: 11px; color: #94a3b8;
+    #status { font-weight: bold; color: #fbbf24; margin-bottom: 8px; }
+    #start-btn {
+      background: #10b981; color: #fff; border: none; border-radius: 8px;
+      padding: 9px 18px; font-weight: bold; font-size: 13px; cursor: pointer;
     }
   </style>
 </head>
@@ -106,390 +34,75 @@
   <video id="camera-video" autoplay playsinline muted></video>
   <canvas id="capture-canvas" style="display:none;"></canvas>
 
-  <!-- WebXR ARモード中も表示されるUIオーバーレイ -->
-  <div id="ar-overlay">
-    <div id="hud">
-      <div class="hud-row">
-        <span id="status-badge">準備完了</span>
-        <div style="display:flex; gap:4px;">
-          <button class="btn-sm" id="xr-btn" onclick="enterARMode()">🥽 空間固定AR開始</button>
-          <button class="btn-sm" id="scan-btn" onclick="toggleAutoTracking()">📷 位置認識</button>
-        </div>
-      </div>
-      <div id="hud-info">まず「🥽 空間固定AR開始」を押して床や机を認識させてください</div>
-    </div>
-
-    <div id="controller">
-      <div class="map-bar">
-        <button class="map-tab active-map" id="map-btn-0" onclick="forceShowMap(0)">MapA</button>
-        <button class="map-tab" id="map-btn-1" onclick="forceShowMap(1)">MapB</button>
-        <button class="map-tab" id="map-btn-2" onclick="forceShowMap(2)">MapC</button>
-        <button class="map-tab" id="map-btn-3" onclick="forceShowMap(3)">MapD</button>
-      </div>
-
-      <div class="target-grid">
-        <button class="tab-btn active" onclick="selectTarget(1, this)">① A-1</button>
-        <button class="tab-btn" onclick="selectTarget(2, this)">② A-2</button>
-        <button class="tab-btn" onclick="selectTarget(3, this)">③ B-1</button>
-        <button class="tab-btn" onclick="selectTarget(4, this)">④ B-2</button>
-        <button class="tab-btn" onclick="selectTarget(5, this)">⑤ C-1</button>
-        <button class="tab-btn" onclick="selectTarget(6, this)">⑥ C-2</button>
-        <button class="tab-btn" onclick="selectTarget(7, this)">⑦ D-1</button>
-        <button class="tab-btn" onclick="selectTarget(8, this)">⑧ D-2</button>
-      </div>
-
-      <div class="val-bar">
-        <span id="coord-readout">#1 pos="0.00 0.00 -1.00"</span>
-        <div style="display:flex; gap:4px;">
-          <button id="summon-btn" onclick="summonInFront()" style="background:#f59e0b; color:#000; border:none; border-radius:6px; padding:4px 7px; font-size:11px; font-weight:bold; cursor:pointer;">🎯 目の前</button>
-          <button id="copy-btn" onclick="copyAllCoords()">📋 全コピー</button>
-        </div>
-      </div>
-
-      <div class="pad-grid">
-        <button class="pad-btn" onclick="adjust('x', -1)">← 左 (X-)</button>
-        <button class="pad-btn" onclick="adjust('x',  1)">右 → (X+)</button>
-        <button class="pad-btn" onclick="adjust('y',  1)">↑ 上 (Y+)</button>
-        <button class="pad-btn" onclick="adjust('y', -1)">↓ 下 (Y-)</button>
-
-        <button class="pad-btn" onclick="adjust('z', -1)">奥へ (Z-)</button>
-        <button class="pad-btn" onclick="adjust('z',  1)">手前 (Z+)</button>
-        <button class="pad-btn" onclick="adjust('ry', -15)">↺ 左回転</button>
-        <button class="pad-btn" onclick="adjust('ry',  15)">↻ 右回転</button>
-      </div>
-
-      <div class="step-row">
-        <span>移動幅: <strong id="step-label">0.20m (20cm)</strong></span>
-        <div>
-          <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="toggleStep()">幅切替</button>
-          <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="adjustScale(0.2)">拡大</button>
-          <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="adjustScale(-0.2)">縮小</button>
-        </div>
-      </div>
-    </div>
+  <div id="hud">
+    <div id="status">部屋にカメラを向けて開始してください</div>
+    <button id="start-btn" onclick="startTracking()">📷 ARテスト開始</button>
   </div>
 
-  <script>
-    // ★ Mayaモデルの中心補正＆白飛び（発光）を抑えるコンポーネント
-    AFRAME.registerComponent('fix-maya-model', {
-      init: function () {
-        this.centered = false;
-        this.el.addEventListener('model-loaded', () => {
-          this.recenter();
-        });
-      },
-      tick: function () {
-        if (!this.centered && this.el.getObject3D('mesh')) {
-          this.recenter();
-          this.centered = true;
-        }
-      },
-      recenter: function () {
-        const mesh = this.el.getObject3D('mesh');
-        if (!mesh) return;
-
-        // 白飛び原因（過剰なemissive発光）を抑えて陰影を出す
-        mesh.traverse((node) => {
-          if (node.isMesh && node.material) {
-            const mats = Array.isArray(node.material) ? node.material : [node.material];
-            mats.forEach(m => {
-              if (m.emissive) m.emissiveIntensity = 0.1;
-              m.needsUpdate = true;
-            });
-          }
-        });
-
-        mesh.position.set(0, 0, 0);
-        mesh.scale.set(1, 1, 1);
-        mesh.updateMatrixWorld(true);
-
-        const box = new THREE.Box3().setFromObject(mesh);
-        if (box.isEmpty()) return;
-
-        const center = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const s = maxDim > 0 ? (0.45 / maxDim) : 1; // コピー機の上に乗りやすい45cmサイズに調整
-
-        mesh.scale.set(s, s, s);
-        mesh.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-      }
-    });
-  </script>
-
-  <!-- WebXR AR対応のA-Frameシーン（dom-overlayでボタン操作を維持） -->
-  <a-scene
-    id="ar-scene"
-    webxr="requiredFeatures: local-floor; optionalFeatures: dom-overlay; overlayElement: #ar-overlay;"
-    vr-mode-ui="enabled: false"
-    renderer="alpha: true; colorManagement: true;">
-
+  <a-scene embedded vr-mode-ui="enabled: false" renderer="alpha: true; colorManagement: true;">
     <a-assets>
-      <a-asset-item id="maya-1" src="maya/fuguwa.glb"></a-asset-item>
-      <a-asset-item id="maya-2" src="maya/kougyo2.glb"></a-asset-item>
-      <a-asset-item id="maya-3" src="maya/fuguwa.glb"></a-asset-item>
-      <a-asset-item id="maya-4" src="maya/kougyo2.glb"></a-asset-item>
-      <a-asset-item id="maya-5" src="maya/fuguwa.glb"></a-asset-item>
-      <a-asset-item id="maya-6" src="maya/kougyo2.glb"></a-asset-item>
-      <a-asset-item id="maya-7" src="maya/fuguwa.glb"></a-asset-item>
-      <a-asset-item id="maya-8" src="maya/kougyo2.glb"></a-asset-item>
+      <!-- ★ Blenderから書き出したGLBファイルを指定 -->
+      <a-asset-item id="placed-model" src="maya/test_char.glb"></a-asset-item>
     </a-assets>
 
-    <!-- 陰影がはっきり見える適正なライト強度 -->
-    <a-entity light="type: ambient; color: #ffffff; intensity: 0.7;"></a-entity>
+    <!-- ライト設定（白飛び防止） -->
+    <a-entity light="type: ambient; color: #ffffff; intensity: 0.8;"></a-entity>
     <a-entity light="type: directional; color: #ffffff; intensity: 0.9;" position="1 3 2"></a-entity>
 
-    <a-camera id="ar-camera" position="0 1.3 0"></a-camera>
+    <a-camera id="ar-camera" position="0 0 0" look-controls="touchEnabled: false; magicWindowTrackingEnabled: true"></a-camera>
 
-    <!-- 空間ルート（WebXRのワールド座標に完全に固定される） -->
-    <a-entity id="vps-world-root" visible="true" position="0 0.8 -1.2">
-
-      <a-entity id="group-map-0" visible="true">
-        <a-entity id="slot-1" position="-0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-1" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-        <a-entity id="slot-2" position="0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-2" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
+    <!-- Immersalの原点にピタッと合わせるルート -->
+    <a-entity id="vps-world-root" visible="false">
+      <!-- ★ Blender側の位置・回転・スケールがそのまま反映されるため 0 0 0 のままでOK -->
+      <a-entity
+        gltf-model="#placed-model"
+        position="0 0 0"
+        rotation="0 0 0"
+        scale="1 1 1"
+        animation-mixer="clip: *; loop: repeat">
       </a-entity>
-
-      <a-entity id="group-map-1" visible="false">
-        <a-entity id="slot-3" position="-0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-3" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-        <a-entity id="slot-4" position="0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-4" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-      </a-entity>
-
-      <a-entity id="group-map-2" visible="false">
-        <a-entity id="slot-5" position="-0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-5" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-        <a-entity id="slot-6" position="0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-6" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-      </a-entity>
-
-      <a-entity id="group-map-3" visible="false">
-        <a-entity id="slot-7" position="-0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-7" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-        <a-entity id="slot-8" position="0.3 0 0" rotation="0 0 0" scale="1 1 1">
-          <a-entity gltf-model="#maya-8" fix-maya-model animation-mixer="loop: repeat"></a-entity>
-        </a-entity>
-      </a-entity>
-
     </a-entity>
   </a-scene>
 
   <script>
     const DEVELOPER_TOKEN = "64e94096aa570f86962c78e6804785f377c45317b8f1c5836c3470c73f3d105f";
-    const MAP_IDS = [153808, 153933, 153932, 153931];
+    // ★ Blenderに読み込んだ3DマップのID（数字6桁）に書き換えてください
+    const TEST_MAP_ID = 153942;
 
-    MAP_IDS.forEach((id, idx) => {
-      const labels = ["#1〜2", "#3〜4", "#5〜6", "#7〜8"];
-      document.getElementById(`map-btn-${idx}`).textContent = `ID:${id}(${labels[idx]})`;
-    });
-
-    let currentSlot = 1;
-    let moveStep = 0.20;
-    let isInXR = false;
-
-    const sceneEl = document.getElementById('ar-scene');
     const video = document.getElementById('camera-video');
     const canvas = document.getElementById('capture-canvas');
-    const hud = document.getElementById('hud');
-    const statusBadge = document.getElementById('status-badge');
-    const hudInfo = document.getElementById('hud-info');
+    const statusEl = document.getElementById('status');
+    const hudEl = document.getElementById('hud');
     const vpsWorldRoot = document.getElementById('vps-world-root');
-
-    // ★ WebXRのARモード（6DoF空間固定）を起動する
-    async function enterARMode() {
-      try {
-        await sceneEl.enterAR();
-        isInXR = true;
-        // WebXR起動時はブラウザ標準のカメラ映像が使われるためvideoタグを隠す
-        video.style.display = 'none';
-        if (video.srcObject) {
-          video.srcObject.getTracks().forEach(t => t.stop());
-        }
-        statusBadge.textContent = "🥽 空間固定ON";
-        statusBadge.style.background = "#10b981";
-        statusBadge.style.color = "#fff";
-        hudInfo.textContent = "空間固定中！周りを歩いてもキャラがその場に留まります";
-      } catch (e) {
-        alert("WebXR AR起動エラー: " + e.message + "\nAndroid Chromeの最新バージョンでお試しください。");
-      }
-    }
-
-    // 通常カメラ起動（WebXRに入る前のプレビュー用）
-    async function startFallbackCamera() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false
-        });
-        video.srcObject = stream;
-      } catch (err) {
-        hudInfo.textContent = "カメラ起動待機中: 「🥽 空間固定AR開始」を押してください";
-      }
-    }
-    startFallbackCamera();
-
-    function switchMapGroup(mapIndex) {
-      for (let i = 0; i < 4; i++) {
-        document.getElementById(`group-map-${i}`).setAttribute('visible', i === mapIndex);
-        document.getElementById(`map-btn-${i}`).classList.toggle('active-map', i === mapIndex);
-      }
-    }
-
-    function forceShowMap(mapIndex) {
-      switchMapGroup(mapIndex);
-      vpsWorldRoot.setAttribute('visible', true);
-    }
-
-    function selectTarget(num, btnEl) {
-      currentSlot = num;
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      btnEl.classList.add('active');
-      const mapIdx = Math.ceil(num / 2) - 1;
-      switchMapGroup(mapIdx);
-      updateReadout();
-    }
-
-    function toggleStep() {
-      if (moveStep === 0.20) {
-        moveStep = 0.05;
-        document.getElementById('step-label').textContent = "0.05m (5cm)";
-      } else if (moveStep === 0.05) {
-        moveStep = 0.01;
-        document.getElementById('step-label').textContent = "0.01m (1cm)";
-      } else {
-        moveStep = 0.20;
-        document.getElementById('step-label').textContent = "0.20m (20cm)";
-      }
-    }
-
-    function adjust(axis, dir) {
-      const el = document.getElementById(`slot-${currentSlot}`);
-      if (!el) return;
-      if (axis === 'ry') {
-        const rot = el.getAttribute('rotation');
-        el.setAttribute('rotation', { x: rot.x, y: rot.y + dir, z: rot.z });
-      } else {
-        const pos = el.getAttribute('position');
-        pos[axis] = Number((pos[axis] + dir * moveStep).toFixed(3));
-        el.setAttribute('position', pos);
-      }
-      updateReadout();
-    }
-
-    function adjustScale(delta) {
-      const el = document.getElementById(`slot-${currentSlot}`);
-      if (!el) return;
-      const s = el.getAttribute('scale');
-      const next = Math.max(0.1, Number((s.x + delta).toFixed(2)));
-      el.setAttribute('scale', { x: next, y: next, z: next });
-      updateReadout();
-    }
-
-    // カメラの正面1.0m（コピー機の上の高さ）に召喚
-    function summonInFront() {
-      const el = document.getElementById(`slot-${currentSlot}`);
-      const cam = document.getElementById('ar-camera').object3D;
-      const root = vpsWorldRoot.object3D;
-      if (!el || !cam || !root) return;
-
-      cam.updateMatrixWorld(true);
-      root.updateMatrixWorld(true);
-
-      const camPos = new THREE.Vector3();
-      const camQuat = new THREE.Quaternion();
-      cam.getWorldPosition(camPos);
-      cam.getWorldQuaternion(camQuat);
-
-      const forward = new THREE.Vector3(0, -0.1, -1.0).applyQuaternion(camQuat);
-      const targetWorld = camPos.clone().add(forward);
-      const localPos = root.worldToLocal(targetWorld);
-
-      el.setAttribute('position', {
-        x: Number(localPos.x.toFixed(2)),
-        y: Number(localPos.y.toFixed(2)),
-        z: Number(localPos.z.toFixed(2))
-      });
-      updateReadout();
-    }
-
-    function updateReadout() {
-      const el = document.getElementById(`slot-${currentSlot}`);
-      const p = el.getAttribute('position');
-      const s = el.getAttribute('scale');
-      const mapIdx = Math.ceil(currentSlot / 2) - 1;
-      document.getElementById('coord-readout').textContent =
-        `#${currentSlot}[${MAP_IDS[mapIdx]}] pos="${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}" s="${s.x.toFixed(2)}"`;
-    }
-    updateReadout();
-
-    function copyAllCoords() {
-      const lines = [];
-      for (let i = 1; i <= 8; i++) {
-        const el = document.getElementById(`slot-${i}`);
-        const p = el.getAttribute('position');
-        const r = el.getAttribute('rotation');
-        const s = el.getAttribute('scale');
-        const mapIdx = Math.ceil(i / 2) - 1;
-        lines.push(`slot-${i} (MapID:${MAP_IDS[mapIdx]}): position="${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}" rotation="0 ${Math.round(r.y)} 0" scale="${s.x.toFixed(2)} ${s.y.toFixed(2)} ${s.z.toFixed(2)}"`);
-      }
-      const text = lines.join('\n');
-      navigator.clipboard?.writeText(text);
-      alert("4マップ・8か所すべての座標をコピーしました！\n\n" + text);
-    }
-
-    // Immersal位置認識（WebXRの空間座標と連動）
     let isRequesting = false;
-    async function toggleAutoTracking() {
-      if (isInXR) {
-        // WebXR起動中はブラウザのレンダラーキャンバスからキャプチャして1回位置合わせを行う
-        localizeFromXR();
-      } else {
-        localizeFromVideo();
-      }
+
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    }).then(stream => { video.srcObject = stream; });
+
+    function startTracking() {
+      document.getElementById('start-btn').style.display = 'none';
+      statusEl.textContent = "🔍 部屋をスキャン中... ゆっくり見回してください";
+      setInterval(localizeOnce, 1000);
     }
 
-    async function localizeFromXR() {
-      if (isRequesting) return;
-      isRequesting = true;
-      statusBadge.textContent = "🔍 空間位置を計算中...";
-
-      try {
-        // 現在のWebGL画面をキャプチャしてImmersalへ送信
-        const glCanvas = sceneEl.canvas;
-        const base64Image = glCanvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-        await sendToImmersal(base64Image, glCanvas.width, glCanvas.height);
-      } finally {
-        isRequesting = false;
-      }
-    }
-
-    async function localizeFromVideo() {
+    async function localizeOnce() {
       if (!video.videoWidth || isRequesting) return;
       isRequesting = true;
+
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
       const base64Image = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-      await sendToImmersal(base64Image, canvas.width, canvas.height);
-      isRequesting = false;
-    }
 
-    async function sendToImmersal(base64Image, w, h) {
-      const focal = Math.max(w, h) * 0.8;
+      const focal = Math.max(canvas.width, canvas.height) * 0.8;
       const payload = {
         token: DEVELOPER_TOKEN,
-        fx: focal, fy: focal, ox: w / 2, oy: h / 2,
+        fx: focal, fy: focal,
+        ox: canvas.width / 2, oy: canvas.height / 2,
         b64: base64Image,
-        mapIds: MAP_IDS.map(id => ({ id }))
+        mapIds: [{ id: TEST_MAP_ID }]
       };
 
       try {
@@ -501,25 +114,16 @@
         const data = await res.json();
 
         if (data.error === "none" && data.success) {
-          const hitMapId = Number(data.map);
-          const mapIdx = MAP_IDS.indexOf(hitMapId);
-
-          hud.style.borderColor = "#10b981";
-          statusBadge.textContent = `✅ 認識成功 (ID: ${hitMapId})`;
-          statusBadge.style.background = "#10b981";
-          statusBadge.style.color = "#fff";
-
+          hudEl.style.borderColor = "#10b981";
+          statusEl.style.color = "#34d399";
+          statusEl.textContent = "✅ 認識成功！配置した場所を確認してください";
           applyImmersalTransform(data);
-          if (mapIdx !== -1) switchMapGroup(mapIdx);
           vpsWorldRoot.setAttribute('visible', true);
-          hudInfo.textContent = `ID:${hitMapId} に空間固定完了！周りを歩いて確認できます`;
-        } else {
-          statusBadge.textContent = "⚠️ 未認識（もう一度押してください）";
-          statusBadge.style.background = "#f59e0b";
-          statusBadge.style.color = "#000";
         }
       } catch (e) {
-        hudInfo.textContent = "通信エラー: " + e.message;
+        console.error(e);
+      } finally {
+        isRequesting = false;
       }
     }
 
