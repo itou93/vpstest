@@ -7,32 +7,6 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
-    // ★ Mayaモデルのズレた原点と巨大サイズを自動補正するコンポーネント
-    AFRAME.registerComponent('auto-center', {
-      init: function () {
-        this.el.addEventListener('model-loaded', () => {
-          const mesh = this.el.getObject3D('mesh');
-          if (!mesh) return;
-
-          // 1. モデルの現在の大きさと中心を計算
-          const box = new THREE.Box3().setFromObject(mesh);
-          const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3());
-
-          // 2. モデルの足元（底面の中央）がスロットの(0,0,0)に来るように中身をずらす
-          mesh.position.x -= center.x;
-          mesh.position.y -= box.min.y;
-          mesh.position.z -= center.z;
-
-          // 3. 大きさが約0.6m（60cm）になるように自動スケーリング
-          const maxDim = Math.max(size.x, size.y, size.z);
-          if (maxDim > 0) {
-            const normScale = 0.6 / maxDim;
-            mesh.scale.set(normScale, normScale, normScale);
-          }
-        });
-      }
-    });
     * { box-sizing: border-box; }
     body { margin: 0; overflow: hidden; font-family: sans-serif; background: #000; user-select: none; }
 
@@ -44,7 +18,6 @@
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1;
     }
 
-    /* 上部HUD */
     #hud {
       position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
       width: 94%; max-width: 420px; z-index: 9999;
@@ -65,7 +38,6 @@
     #lock-btn { background: #3b82f6; }
     #hud-info { margin-top: 5px; color: #cbd5e1; font-size: 11px; }
 
-    /* 下部：4マップ×8か所切り替え座標リモコン */
     #controller {
       position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
       width: 95%; max-width: 420px; z-index: 9999;
@@ -74,7 +46,6 @@
       box-shadow: 0 8px 25px rgba(0, 0, 0, 0.7);
     }
 
-    /* マップ手動強制表示＆グループ切替バー */
     .map-bar {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 6px;
     }
@@ -86,7 +57,6 @@
       background: #0284c7; color: #fff; border-color: #38bdf8;
     }
 
-    /* 1〜8のキャラ選択ボタン */
     .target-grid {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px;
     }
@@ -134,20 +104,20 @@
     <div class="hud-row">
       <span id="status-badge">4マップ待機中</span>
       <div>
-        <button class="btn-sm" id="lock-btn" onclick="togglePositionFreeze()">📍 位置固定: OFF</button>
+        <button class="btn-sm" id="lock-btn" onclick="togglePositionFreeze()">📍 追跡中: 自動</button>
         <button class="btn-sm" id="scan-btn" onclick="toggleAutoTracking()">📷 開始</button>
       </div>
     </div>
-    <div id="hud-info">「📷 開始」で4つのマップIDを自動判定します</div>
+    <div id="hud-info">「📷 開始」で認識後、「🎯 目の前」を押してください</div>
   </div>
 
   <!-- 下部：4マップ対応 8か所調整リモコン -->
   <div id="controller">
     <div class="map-bar">
-      <button class="map-tab active-map" id="map-btn-0" onclick="forceShowMap(0)">MapA (#1〜2)</button>
-      <button class="map-tab" id="map-btn-1" onclick="forceShowMap(1)">MapB (#3〜4)</button>
-      <button class="map-tab" id="map-btn-2" onclick="forceShowMap(2)">MapC (#5〜6)</button>
-      <button class="map-tab" id="map-btn-3" onclick="forceShowMap(3)">MapD (#7〜8)</button>
+      <button class="map-tab active-map" id="map-btn-0" onclick="forceShowMap(0)">MapA</button>
+      <button class="map-tab" id="map-btn-1" onclick="forceShowMap(1)">MapB</button>
+      <button class="map-tab" id="map-btn-2" onclick="forceShowMap(2)">MapC</button>
+      <button class="map-tab" id="map-btn-3" onclick="forceShowMap(3)">MapD</button>
     </div>
 
     <div class="target-grid">
@@ -161,8 +131,8 @@
       <button class="tab-btn" onclick="selectTarget(8, this)">⑧ D-2</button>
     </div>
 
-<div class="val-bar">
-      <span id="coord-readout">#1[ID:153808] pos="-0.80 0.00 -2.50"</span>
+    <div class="val-bar">
+      <span id="coord-readout">#1 pos="0.00 0.00 -1.50"</span>
       <div style="display:flex; gap:4px;">
         <button id="summon-btn" onclick="summonInFront()" style="background:#f59e0b; color:#000; border:none; border-radius:6px; padding:4px 7px; font-size:11px; font-weight:bold; cursor:pointer;">🎯 目の前</button>
         <button id="copy-btn" onclick="copyAllCoords()">📋 全コピー</button>
@@ -182,14 +152,51 @@
     </div>
 
     <div class="step-row">
-      <span>移動幅: <strong id="step-label">0.20m (20cm)</strong></span>
+      <span>移動幅: <strong id="step-label">0.50m (50cm)</strong></span>
       <div>
-        <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="toggleStep()">幅切替 (20/5cm)</button>
-        <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="adjustScale(0.04)">拡大</button>
-        <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="adjustScale(-0.04)">縮小</button>
+        <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="toggleStep()">幅切替</button>
+        <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="adjustScale(0.2)">拡大</button>
+        <button class="btn-sm" style="background:#475569; padding:3px 7px;" onclick="adjustScale(-0.2)">縮小</button>
       </div>
     </div>
   </div>
+
+  <script>
+    // ★ アニメーション再生中でもピボットズレと巨大化を強制補正するコンポーネント
+    AFRAME.registerComponent('fix-maya-model', {
+      init: function () {
+        this.centered = false;
+        this.el.addEventListener('model-loaded', () => {
+          this.recenter();
+        });
+      },
+      tick: function () {
+        // アニメーション開始後1フレーム目でも確実に中心へ戻す
+        if (!this.centered && this.el.getObject3D('mesh')) {
+          this.recenter();
+          this.centered = true;
+        }
+      },
+      recenter: function () {
+        const mesh = this.el.getObject3D('mesh');
+        if (!mesh) return;
+        mesh.position.set(0, 0, 0);
+        mesh.scale.set(1, 1, 1);
+        mesh.updateMatrixWorld(true);
+
+        const box = new THREE.Box3().setFromObject(mesh);
+        if (box.isEmpty()) return;
+
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const s = maxDim > 0 ? (0.6 / maxDim) : 1;
+
+        mesh.scale.set(s, s, s);
+        mesh.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+      }
+    });
+  </script>
 
   <!-- A-Frame AR空間 -->
   <a-scene embedded vr-mode-ui="enabled: false" renderer="alpha: true;">
@@ -207,33 +214,50 @@
     <a-entity light="type: ambient; color: #ffffff; intensity: 1.8;"></a-entity>
     <a-entity light="type: directional; color: #ffffff; intensity: 1.0;" position="1 2 1"></a-entity>
 
+    <!-- スマホの傾き・回転（ジャイロ）を有効にして空間に留める -->
     <a-camera id="ar-camera" position="0 0 0" look-controls="touchEnabled: false; magicWindowTrackingEnabled: true"></a-camera>
 
     <!-- 空間ルート -->
     <a-entity id="vps-world-root" visible="false">
 
-<!-- ■ MapA（153808：キャラ1〜2） -->
+      <!-- ■ MapA（153808） -->
       <a-entity id="group-map-0" visible="true">
-        <a-entity id="slot-1" gltf-model="#maya-1" auto-center position="-0.8 0.0 -2.5" rotation="0 20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-2" gltf-model="#maya-2" auto-center position="0.8 0.2 -2.6" rotation="0 -20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-1" position="-0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-1" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
+        <a-entity id="slot-2" position="0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-2" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
       </a-entity>
 
-      <!-- ■ MapB（153933：キャラ3〜4） -->
+      <!-- ■ MapB（153933） -->
       <a-entity id="group-map-1" visible="false">
-        <a-entity id="slot-3" gltf-model="#maya-3" auto-center position="-0.8 0.1 -2.5" rotation="0 20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-4" gltf-model="#maya-4" auto-center position="0.8 0.2 -2.6" rotation="0 -20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-3" position="-0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-3" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
+        <a-entity id="slot-4" position="0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-4" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
       </a-entity>
 
-      <!-- ■ MapC（153932：キャラ5〜6） -->
+      <!-- ■ MapC（153932） -->
       <a-entity id="group-map-2" visible="false">
-        <a-entity id="slot-5" gltf-model="#maya-5" auto-center position="-0.8 0.1 -2.5" rotation="0 20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-6" gltf-model="#maya-6" auto-center position="0.8 0.2 -2.6" rotation="0 -20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-5" position="-0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-5" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
+        <a-entity id="slot-6" position="0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-6" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
       </a-entity>
 
-      <!-- ■ MapD（153931：キャラ7〜8） -->
+      <!-- ■ MapD（153931） -->
       <a-entity id="group-map-3" visible="false">
-        <a-entity id="slot-7" gltf-model="#maya-7" auto-center position="-0.8 0.2 -2.6" rotation="0 15 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-8" gltf-model="#maya-8" auto-center position="0.8 0.2 -2.6" rotation="0 -15 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-7" position="-0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-7" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
+        <a-entity id="slot-8" position="0.5 -0.3 -1.5" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#maya-8" fix-maya-model animation-mixer="loop: repeat"></a-entity>
+        </a-entity>
       </a-entity>
 
     </a-entity>
@@ -242,7 +266,6 @@
   <script>
     const DEVELOPER_TOKEN = "64e94096aa570f86962c78e6804785f377c45317b8f1c5836c3470c73f3d105f";
 
-    // 4つのマップID（各マップに2体ずつ割り当て）
     const MAP_IDS = [
       153808, // MapA（①〜②）
       153933, // MapB（③〜④）
@@ -256,7 +279,7 @@
     });
 
     let currentSlot = 1;
-    let moveStep = 0.20;
+    let moveStep = 0.50;
     let isPositionFrozen = false;
 
     function switchMapGroup(mapIndex) {
@@ -276,22 +299,28 @@
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       btnEl.classList.add('active');
 
-      // 修正箇所1：キャラ番号(1〜8)からマップ番号(0〜3)を割り出す
       const mapIdx = Math.ceil(num / 2) - 1;
       switchMapGroup(mapIdx);
       updateReadout();
     }
 
     function toggleStep() {
-      moveStep = (moveStep === 0.20) ? 0.05 : 0.20;
-      document.getElementById('step-label').textContent =
-        (moveStep === 0.20) ? "0.20m (20cm)" : "0.05m (5cm)";
+      if (moveStep === 0.50) {
+        moveStep = 0.15;
+        document.getElementById('step-label').textContent = "0.15m (15cm)";
+      } else if (moveStep === 0.15) {
+        moveStep = 0.03;
+        document.getElementById('step-label').textContent = "0.03m (3cm)";
+      } else {
+        moveStep = 0.50;
+        document.getElementById('step-label').textContent = "0.50m (50cm)";
+      }
     }
 
     function togglePositionFreeze() {
       isPositionFrozen = !isPositionFrozen;
       const btn = document.getElementById('lock-btn');
-      btn.textContent = isPositionFrozen ? "🔒 位置固定: ON" : "📍 位置固定: OFF";
+      btn.textContent = isPositionFrozen ? "🔒 追跡: 停止中" : "📍 追跡: 自動";
       btn.style.background = isPositionFrozen ? "#ef4444" : "#3b82f6";
     }
 
@@ -314,26 +343,31 @@
       const el = document.getElementById(`slot-${currentSlot}`);
       if (!el) return;
       const s = el.getAttribute('scale');
-      const next = Math.max(0.02, Number((s.x + delta).toFixed(2)));
+      const next = Math.max(0.1, Number((s.x + delta).toFixed(2)));
       el.setAttribute('scale', { x: next, y: next, z: next });
       updateReadout();
     }
-// 選択中のキャラを「今カメラが向いている1.5m目の前」に強制召喚する
+
+    // ★ カメラの正面1.5m・少し下(-0.2m)に確実に召喚する
     function summonInFront() {
       const el = document.getElementById(`slot-${currentSlot}`);
       const cam = document.getElementById('ar-camera').object3D;
       const root = document.getElementById('vps-world-root').object3D;
       if (!el || !cam || !root) return;
 
-      // カメラの1.5m前方のワールド座標を計算
-      const targetWorldPos = new THREE.Vector3(0, 0, -1.5);
-      cam.updateMatrixWorld();
-      targetWorldPos.applyMatrix4(cam.matrixWorld);
+      cam.updateMatrixWorld(true);
+      root.updateMatrixWorld(true);
 
-      // vps-world-root基準のローカル座標に変換してセット
-      root.updateMatrixWorld();
-      const localPos = root.worldToLocal(targetWorldPos.clone());
+      // カメラの視線ベクトル（前方向）を取得して1.5m先へ配置
+      const camPos = new THREE.Vector3();
+      const camQuat = new THREE.Quaternion();
+      cam.getWorldPosition(camPos);
+      cam.getWorldQuaternion(camQuat);
 
+      const forward = new THREE.Vector3(0, -0.15, -1.5).applyQuaternion(camQuat);
+      const targetWorld = camPos.clone().add(forward);
+
+      const localPos = root.worldToLocal(targetWorld);
       el.setAttribute('position', {
         x: Number(localPos.x.toFixed(2)),
         y: Number(localPos.y.toFixed(2)),
@@ -341,15 +375,15 @@
       });
       updateReadout();
     }
+
     function updateReadout() {
       const el = document.getElementById(`slot-${currentSlot}`);
       const p = el.getAttribute('position');
       const r = el.getAttribute('rotation');
       const s = el.getAttribute('scale');
-      // 修正箇所2：画面表示用のMap ID割り出し
       const mapIdx = Math.ceil(currentSlot / 2) - 1;
       document.getElementById('coord-readout').textContent =
-        `#${currentSlot}[ID:${MAP_IDS[mapIdx]}] pos="${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}" rotY="${Math.round(r.y)}" s="${s.x.toFixed(2)}"`;
+        `#${currentSlot}[${MAP_IDS[mapIdx]}] pos="${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}" s="${s.x.toFixed(2)}"`;
     }
     updateReadout();
 
@@ -360,7 +394,6 @@
         const p = el.getAttribute('position');
         const r = el.getAttribute('rotation');
         const s = el.getAttribute('scale');
-        // 修正箇所3：全コピー用のMap ID割り出し
         const mapIdx = Math.ceil(i / 2) - 1;
         lines.push(`slot-${i} (MapID:${MAP_IDS[mapIdx]}): position="${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}" rotation="0 ${Math.round(r.y)} 0" scale="${s.x.toFixed(2)} ${s.y.toFixed(2)} ${s.z.toFixed(2)}"`);
       }
@@ -369,7 +402,6 @@
       alert("4マップ・8か所すべての座標をコピーしました！\n\n" + text);
     }
 
-    // カメラ起動 & 4マップ同時VPS追跡
     const video = document.getElementById('camera-video');
     const canvas = document.getElementById('capture-canvas');
     const hud = document.getElementById('hud');
@@ -407,7 +439,7 @@
         scanBtn.textContent = "⏹ 停止";
         scanBtn.style.background = "#64748b";
         localizeOnce();
-        trackingTimer = setInterval(localizeOnce, 1500);
+        trackingTimer = setInterval(localizeOnce, 1000); // 1秒ごとに追従更新
       }
     }
 
@@ -454,9 +486,9 @@
             if (mapIdx !== -1) {
               switchMapGroup(mapIdx);
             }
-            hudInfo.textContent = `マップID:${hitMapId} を認識中！微調整時は「📍位置固定」を押してください`;
+            hudInfo.textContent = `ID:${hitMapId} 追跡中！「🎯 目の前」で手元に呼び出せます`;
           } else {
-            hudInfo.textContent = "🔒 原点ロック中：下のボタンで座標を調整してください";
+            hudInfo.textContent = "🔒 追跡停止中（立ち止まった状態で調整してください）";
           }
           vpsWorldRoot.setAttribute('visible', true);
         } else {
