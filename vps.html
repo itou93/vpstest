@@ -7,6 +7,32 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
+    // ★ Mayaモデルのズレた原点と巨大サイズを自動補正するコンポーネント
+    AFRAME.registerComponent('auto-center', {
+      init: function () {
+        this.el.addEventListener('model-loaded', () => {
+          const mesh = this.el.getObject3D('mesh');
+          if (!mesh) return;
+
+          // 1. モデルの現在の大きさと中心を計算
+          const box = new THREE.Box3().setFromObject(mesh);
+          const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3());
+
+          // 2. モデルの足元（底面の中央）がスロットの(0,0,0)に来るように中身をずらす
+          mesh.position.x -= center.x;
+          mesh.position.y -= box.min.y;
+          mesh.position.z -= center.z;
+
+          // 3. 大きさが約0.6m（60cm）になるように自動スケーリング
+          const maxDim = Math.max(size.x, size.y, size.z);
+          if (maxDim > 0) {
+            const normScale = 0.6 / maxDim;
+            mesh.scale.set(normScale, normScale, normScale);
+          }
+        });
+      }
+    });
     * { box-sizing: border-box; }
     body { margin: 0; overflow: hidden; font-family: sans-serif; background: #000; user-select: none; }
 
@@ -186,28 +212,28 @@
     <!-- 空間ルート -->
     <a-entity id="vps-world-root" visible="false">
 
-      <!-- ■ MapA（153808：キャラ1〜2） -->
+<!-- ■ MapA（153808：キャラ1〜2） -->
       <a-entity id="group-map-0" visible="true">
-        <a-entity id="slot-1" gltf-model="#maya-1" position="-0.8 0.0 -2.5" rotation="0 20 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-2" gltf-model="#maya-2" position="0.8 0.2 -2.6" rotation="0 -20 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-1" gltf-model="#maya-1" auto-center position="-0.8 0.0 -2.5" rotation="0 20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-2" gltf-model="#maya-2" auto-center position="0.8 0.2 -2.6" rotation="0 -20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
       </a-entity>
 
       <!-- ■ MapB（153933：キャラ3〜4） -->
       <a-entity id="group-map-1" visible="false">
-        <a-entity id="slot-3" gltf-model="#maya-3" position="-0.8 0.1 -2.5" rotation="0 20 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-4" gltf-model="#maya-4" position="0.8 0.2 -2.6" rotation="0 -20 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-3" gltf-model="#maya-3" auto-center position="-0.8 0.1 -2.5" rotation="0 20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-4" gltf-model="#maya-4" auto-center position="0.8 0.2 -2.6" rotation="0 -20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
       </a-entity>
 
       <!-- ■ MapC（153932：キャラ5〜6） -->
       <a-entity id="group-map-2" visible="false">
-        <a-entity id="slot-5" gltf-model="#maya-5" position="-0.8 0.1 -2.5" rotation="0 20 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-6" gltf-model="#maya-6" position="0.8 0.2 -2.6" rotation="0 -20 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-5" gltf-model="#maya-5" auto-center position="-0.8 0.1 -2.5" rotation="0 20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-6" gltf-model="#maya-6" auto-center position="0.8 0.2 -2.6" rotation="0 -20 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
       </a-entity>
 
       <!-- ■ MapD（153931：キャラ7〜8） -->
       <a-entity id="group-map-3" visible="false">
-        <a-entity id="slot-7" gltf-model="#maya-7" position="-0.8 0.2 -2.6" rotation="0 15 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
-        <a-entity id="slot-8" gltf-model="#maya-8" position="0.8 0.2 -2.6" rotation="0 -15 0" scale="0.18 0.18 0.18" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-7" gltf-model="#maya-7" auto-center position="-0.8 0.2 -2.6" rotation="0 15 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
+        <a-entity id="slot-8" gltf-model="#maya-8" auto-center position="0.8 0.2 -2.6" rotation="0 -15 0" scale="1 1 1" animation-mixer="loop: repeat"></a-entity>
       </a-entity>
 
     </a-entity>
