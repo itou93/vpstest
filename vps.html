@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>空間固定版 360度WebAR (test.glb)</title>
+  <title>認識テスト・診断版</title>
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
@@ -17,17 +17,17 @@
     }
     #hud {
       position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
-      width: 90%; max-width: 420px; z-index: 9999;
+      width: 92%; max-width: 440px; z-index: 9999;
       background: rgba(15, 23, 42, 0.92); color: #fff;
       padding: 12px; border-radius: 12px; border: 2px solid #f59e0b;
-      text-align: center; font-size: 13px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      text-align: center; font-size: 13px;
     }
-    #status { font-weight: bold; color: #fbbf24; margin-bottom: 8px; line-height: 1.4; }
+    #status { font-weight: bold; color: #fbbf24; margin-bottom: 6px; }
+    #debug-log { font-size: 11px; color: #cbd5e1; margin-bottom: 8px; word-break: break-all; }
     .btn {
       background: #10b981; color: #fff; border: none; border-radius: 8px;
-      padding: 9px 16px; font-weight: bold; font-size: 13px; cursor: pointer; margin: 2px;
+      padding: 9px 16px; font-weight: bold; font-size: 13px; cursor: pointer;
     }
-    .btn-sub { background: #475569; display: none; }
   </style>
 </head>
 <body>
@@ -36,31 +36,21 @@
   <canvas id="capture-canvas" style="display:none;"></canvas>
 
   <div id="hud">
-    <div id="status">部屋にカメラを向けてボタンを押してください</div>
-    <button id="start-btn" class="btn" onclick="startTracking()">📷 ARを開始する</button>
-    <button id="reloc-btn" class="btn btn-sub" onclick="relocalize()">🔄 位置を再認識する</button>
+    <div id="status">準備完了：ボタンを押してください</div>
+    <div id="debug-log">待機中...</div>
+    <button id="start-btn" class="btn" onclick="startTracking()">📷 認識テスト開始</button>
   </div>
 
-  <a-scene
-    id="ar-scene"
-    embedded
-    vr-mode-ui="enabled: false"
-    webxr="optionalFeatures: hit-test, dom-overlay; overlayElement: #hud;"
-    renderer="alpha: true; colorManagement: true; antialias: true;">
-
+  <a-scene embedded vr-mode-ui="enabled: false" renderer="alpha: true; colorManagement: true;">
     <a-assets>
-      <!-- ★ ファイル名を maya/test.glb に設定済み -->
       <a-asset-item id="placed-model" src="maya/test.glb"></a-asset-item>
     </a-assets>
 
-    <!-- ライティング（暗さや白飛びを防ぐ標準設定） -->
     <a-entity light="type: ambient; color: #ffffff; intensity: 0.85;"></a-entity>
     <a-entity light="type: directional; color: #ffffff; intensity: 0.9;" position="1 3 2"></a-entity>
 
-    <!-- カメラ（AndroidのWebXR時はSLAMトラッキング、iPhone時はジャイロ追従） -->
     <a-camera id="ar-camera" position="0 0 0" look-controls="touchEnabled: false; magicWindowTrackingEnabled: true"></a-camera>
 
-    <!-- Immersalの原点座標に固定されるアンカー -->
     <a-entity id="vps-world-root" visible="false">
       <a-entity
         id="char-entity"
@@ -75,67 +65,43 @@
 
   <script>
     const DEVELOPER_TOKEN = "64e94096aa570f86962c78e6804785f377c45317b8f1c5836c3470c73f3d105f";
-    // ★ 使用する3DマップのID（数字6桁）に書き換えてください
-    const TEST_MAP_ID = 153942;
+    // ★ ここに認識させたいMap ID（数字6桁）を入れる
+    const TEST_MAP_ID = 000000;
 
-    const sceneEl = document.getElementById('ar-scene');
     const video = document.getElementById('camera-video');
     const canvas = document.getElementById('capture-canvas');
     const statusEl = document.getElementById('status');
+    const debugEl = document.getElementById('debug-log');
     const hudEl = document.getElementById('hud');
     const vpsWorldRoot = document.getElementById('vps-world-root');
-    const relocBtn = document.getElementById('reloc-btn');
 
     let isRequesting = false;
     let isLocked = false;
     let scanTimer = null;
+    let tryCount = 0;
 
-    // モデルの端が画面外に出た瞬間に丸ごと消える（フラスタムカリング）現象を完全防止
-    const charEntity = document.getElementById('char-entity');
-    charEntity.addEventListener('model-loaded', (e) => {
+    document.getElementById('char-entity').addEventListener('model-loaded', (e) => {
       e.detail.model.traverse((node) => {
-        if (node.isMesh) {
-          node.frustumCulled = false;
-        }
+        if (node.isMesh) node.frustumCulled = false;
       });
     });
 
-    // 背面カメラ起動
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     }).then(stream => {
       video.srcObject = stream;
+      debugEl.textContent = "カメラ起動OK";
     }).catch(err => {
-      statusEl.textContent = "⚠️ カメラの起動が許可されていません";
+      statusEl.textContent = "❌ カメラ起動エラー";
+      debugEl.textContent = err.message;
     });
 
-    async function startTracking() {
+    function startTracking() {
       document.getElementById('start-btn').style.display = 'none';
       isLocked = false;
-
-      // Android Chrome等でWebXR(AR空間固定)が使える場合は自動でARセッションを開始
-      if (navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')) {
-        try {
-          await sceneEl.enterAR();
-          video.style.display = 'none'; // WebXR自身のカメラ映像に切り替え
-        } catch (e) {
-          console.log("WebXR fallback to standard mode:", e);
-        }
-      }
-
-      statusEl.textContent = "🔍 部屋をスキャン中... ゆっくりカメラを向けてください";
-      if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(localizeOnce, 1000);
-    }
-
-    // 位置をもう一度合わせ直したいときのボタン処理
-    function relocalize() {
-      isLocked = false;
-      relocBtn.style.display = 'none';
-      hudEl.style.borderColor = "#f59e0b";
-      statusEl.style.color = "#fbbf24";
-      statusEl.textContent = "🔍 位置を再スキャン中... 部屋を見回してください";
+      tryCount = 0;
+      statusEl.textContent = "🔍 部屋をスキャン中...";
       if (scanTimer) clearInterval(scanTimer);
       scanTimer = setInterval(localizeOnce, 1000);
     }
@@ -143,6 +109,7 @@
     async function localizeOnce() {
       if (!video.videoWidth || isRequesting || isLocked) return;
       isRequesting = true;
+      tryCount++;
 
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
@@ -167,20 +134,21 @@
         const data = await res.json();
 
         if (data.error === "none" && data.success) {
-          // 1回認識に成功した瞬間に座標をロックして通信を停止（勝手に消える・飛ぶのを防止）
           isLocked = true;
           clearInterval(scanTimer);
-
           applyImmersalTransform(data);
           vpsWorldRoot.setAttribute('visible', true);
 
           hudEl.style.borderColor = "#10b981";
           statusEl.style.color = "#34d399";
-          statusEl.textContent = "✅ 認識＆空間固定完了！（ズレたら下のボタンで再認識）";
-          relocBtn.style.display = 'inline-block';
+          statusEl.textContent = "✅ 認識成功！";
+          debugEl.textContent = `MapID: ${data.map} / 試行${tryCount}回目でヒット`;
+        } else {
+          // 失敗時の具体的な理由を画面に表示
+          debugEl.textContent = `試行${tryCount}回目: 認識失敗 (error: ${data.error}, success: ${data.success}, mapID: ${TEST_MAP_ID})`;
         }
       } catch (e) {
-        console.error(e);
+        debugEl.textContent = `通信エラー: ${e.message}`;
       } finally {
         isRequesting = false;
       }
