@@ -7,7 +7,7 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
-    /* ARCoreのカメラ映像を透過して見せるため background は transparent にする */
+    /* ARCoreのカメラ映像を透過させるため背景は必ず透明にする */
     html, body {
       margin: 0;
       padding: 0;
@@ -55,7 +55,7 @@
     id="ar-scene"
     webxr="requiredFeatures: local; optionalFeatures: dom-overlay; overlayElement: #hud;"
     vr-mode-ui="enabled: false"
-    renderer="alpha: true; colorManagement: true;">
+    renderer="alpha: true; antialias: true; colorManagement: true;">
 
     <a-assets>
       <a-asset-item id="model-room1" src="maya/test2.glb"></a-asset-item>
@@ -136,9 +136,10 @@
     sceneEl.addEventListener('enter-vr', () => {
       if (!sceneEl.is('ar-mode') || !pendingImmersalData) return;
 
-      // 背景色を確実に透明化してARCoreカメラ映像を露出させる
+      // 背景色を完全に透明化してARCoreカメラ映像を確実に映す
       document.documentElement.style.background = 'transparent';
       document.body.style.background = 'transparent';
+      sceneEl.style.background = 'transparent';
       if (sceneEl.renderer) {
         sceneEl.renderer.setClearColor(0x000000, 0);
       }
