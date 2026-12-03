@@ -14,12 +14,13 @@
       font-family: sans-serif;
       background: transparent !important;
     }
+    /* 黒背景(#000)を完全に削除 */
     #camera-video {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-      object-fit: cover; z-index: 0; background: #000;
+      object-fit: cover; z-index: 0;
     }
-    a-scene {
-      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    a-scene, .a-canvas {
+      position: fixed !important; top: 0; left: 0; width: 100vw; height: 100vh;
       z-index: 1; background: transparent !important;
     }
     #hud {
@@ -50,10 +51,9 @@
     <button id="reloc-btn" class="btn btn-sub" onclick="resetAndRelocalize()">🔄 別の部屋・位置を認識する</button>
   </div>
 
-  <!-- background="transparent: true" を明示指定して黒画面を防止 -->
+  <!-- background属性は書かず、renderer="alpha: true" のみにする -->
   <a-scene
     id="ar-scene"
-    background="transparent: true"
     webxr="requiredFeatures: local; optionalFeatures: dom-overlay; overlayElement: #hud;"
     vr-mode-ui="enabled: false"
     renderer="alpha: true; antialias: true; colorManagement: true;">
@@ -115,10 +115,26 @@
 
     let isRequesting = false;
     let isLocked = false;
-    let scanTimer = null;
     let tryCount = 0;
     let mediaStream = null;
-    let isARSessionActive = false;
+    let capturedBase64 = null;
+    let capturedW = 1280;
+    let capturedH = 720;
+
+    // A-Frameのレンダラーが黒塗りするのを起動直後から完全に防止する
+    function forceTransparentCanvas() {
+      if (sceneEl.object3D) {
+        sceneEl.object3D.background = null;
+      }
+      if (sceneEl.renderer) {
+        sceneEl.renderer.setClearColor(0x000000, 0);
+        sceneEl.renderer.setClearAlpha(0);
+      }
+    }
+
+    sceneEl.addEventListener('renderstart', forceTransparentCanvas);
+    sceneEl.addEventListener('loaded', forceTransparentCanvas);
+    sceneEl.addEventListener('enter-vr', forceTransparentCanvas);
 
     ['char-room1', 'char-densan'].forEach(id => {
       document.getElementById(id).addEventListener('model-loaded', (e) => {
@@ -128,22 +144,6 @@
           }
         });
       });
-    });
-
-    // ARCore起動完了時の透明化処理
-    sceneEl.addEventListener('enter-vr', () => {
-      if (sceneEl.is('ar-mode')) {
-        isARSessionActive = true;
-        sceneEl.removeAttribute('background');
-        if (sceneEl.renderer) {
-          sceneEl.renderer.setClearColor(0x000000, 0);
-          sceneEl.renderer.setClearAlpha(0);
-        }
-      }
-    });
-
-    sceneEl.addEventListener('exit-vr', () => {
-      isARSessionActive = false;
     });
 
     async function initCamera() {
@@ -156,48 +156,13 @@
         audio: false
       });
       video.srcObject = mediaStream;
+      forceTransparentCanvas();
     }
 
     initCamera().catch(err => {
       statusEl.textContent = "❌ カメラ起動エラー";
       debugEl.textContent = err.message;
     });
-
-    // 【重要】ユーザーがボタンを押した同期タイミングでARCoreを起動する
-    async function startProcess() {
-      document.getElementById('start-btn').style.display = 'none';
-      isLocked = false;
-      tryCount = 0;
-      statusEl.textContent = "🔍 部屋を認識中（スマホを動かさず待機）";
-
-      // 現在のカメラ映像から1枚目を即座にキャプチャしておく
-      captureCurrentFrame();
-
-      // ボタンを押した直後に通常カメラを停止し、ユーザー操作権限内でARCoreを起動
-      if (mediaStream) {
-        mediaStream.getTracks().forEach(t => t.stop());
-        mediaStream = null;
-      }
-      video.style.display = 'none';
-
-      if (navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')) {
-        try {
-          await sceneEl.enterAR();
-        } catch (e) {
-          debugEl.textContent = `ARCore起動失敗: ${e.message}`;
-          await initCamera();
-        }
-      } else {
-        await initCamera();
-      }
-
-      // 退避した画像を使ってImmersal認識を実行
-      localizeCapturedFrame();
-    }
-
-    let capturedBase64 = null;
-    let capturedW = 1280;
-    let capturedH = 720;
 
     function captureCurrentFrame() {
       if (!video.videoWidth) return;
@@ -207,6 +172,35 @@
       canvas.height = capturedH;
       canvas.getContext('2d').drawImage(video, 0, 0, capturedW, capturedH);
       capturedBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+    }
+
+    async function startProcess() {
+      document.getElementById('start-btn').style.display = 'none';
+      isLocked = false;
+      tryCount = 0;
+      statusEl.textContent = "🔍 部屋を認識中（スマホを動かさず待機）";
+
+      captureCurrentFrame();
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      video.style.display = 'none';
+
+      if (navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')) {
+        try {
+          await sceneEl.enterAR();
+          forceTransparentCanvas();
+        } catch (e) {
+          debugEl.textContent = `ARCore起動失敗: ${e.message}`;
+          await initCamera();
+        }
+      } else {
+        await initCamera();
+      }
+
+      localizeCapturedFrame();
     }
 
     async function resetAndRelocalize() {
@@ -269,8 +263,8 @@
           isLocked = true;
           const roomName = ROOMS[data.map] ? ROOMS[data.map].name : `ID:${data.map}`;
 
-          // ARCoreカメラのトラッキングが安定するまで少し待ってから配置
           setTimeout(() => {
+            forceTransparentCanvas();
             applyImmersalTransform(data);
             showDetectedRoomModel(data.map);
             vpsWorldRoot.setAttribute('visible', true);
@@ -282,7 +276,6 @@
             relocBtn.style.display = 'inline-block';
           }, 300);
         } else {
-          // 認識失敗時は通常カメラに戻して撮り直し
           statusEl.textContent = "⚠️ 認識できませんでした。もう一度押してください";
           debugEl.textContent = `error=${data.error}, success=${data.success}`;
           if (sceneEl.is('ar-mode')) {
