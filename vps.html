@@ -7,13 +7,21 @@
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
-    body { margin: 0; overflow: hidden; font-family: sans-serif; background: #000; }
+    /* ARCoreのカメラ映像を透過して見せるため background は transparent にする */
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: sans-serif;
+      background: transparent !important;
+    }
     #camera-video {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-      object-fit: cover; z-index: 0;
+      object-fit: cover; z-index: 0; background: #000;
     }
     a-scene {
-      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1;
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      z-index: 1; background: transparent !important;
     }
     #hud {
       position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
@@ -127,6 +135,13 @@
     // ARCore(WebXR)モードに完全に切り替わった瞬間に発火するイベント
     sceneEl.addEventListener('enter-vr', () => {
       if (!sceneEl.is('ar-mode') || !pendingImmersalData) return;
+
+      // 背景色を確実に透明化してARCoreカメラ映像を露出させる
+      document.documentElement.style.background = 'transparent';
+      document.body.style.background = 'transparent';
+      if (sceneEl.renderer) {
+        sceneEl.renderer.setClearColor(0x000000, 0);
+      }
 
       const camObj = document.getElementById('ar-camera').object3D;
       let frames = 0;
