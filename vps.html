@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>2部屋対応＋ARCore空間固定版</title>
+  <title>2部屋対応＋ARCore完全空間固定版</title>
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
   <style>
@@ -45,7 +45,7 @@
 
   <a-scene
     id="ar-scene"
-    webxr="requiredFeatures: local-floor; optionalFeatures: dom-overlay; overlayElement: #hud;"
+    webxr="requiredFeatures: local; optionalFeatures: dom-overlay; overlayElement: #hud;"
     vr-mode-ui="enabled: false"
     renderer="alpha: true; colorManagement: true;">
 
@@ -59,27 +59,30 @@
 
     <a-camera id="ar-camera" position="0 0 0" look-controls="touchEnabled: false; magicWindowTrackingEnabled: true"></a-camera>
 
+    <!-- 空間固定の基準親ノード（この座標をImmersalで固定する） -->
     <a-entity id="vps-world-root" visible="false">
       <!-- 部屋1用モデル (MapID: 153943) -->
-      <a-entity
-        id="char-room1"
-        gltf-model="#model-room1"
-        position="0 0 0"
-        rotation="0 0 0"
-        scale="1 1 1"
-        visible="false"
-        animation-mixer="clip: *; loop: repeat">
+      <a-entity id="wrap-room1" visible="false">
+        <a-entity
+          id="char-room1"
+          gltf-model="#model-room1"
+          position="0 0 0"
+          rotation="0 0 0"
+          scale="1 1 1"
+          animation-mixer="clip: *; loop: repeat">
+        </a-entity>
       </a-entity>
 
       <!-- 電算室用モデル (MapID: 153942) -->
-      <a-entity
-        id="char-densan"
-        gltf-model="#model-densan"
-        position="0 0 0"
-        rotation="0 0 0"
-        scale="1 1 1"
-        visible="false"
-        animation-mixer="clip: *; loop: repeat">
+      <a-entity id="wrap-densan" visible="false">
+        <a-entity
+          id="char-densan"
+          gltf-model="#model-densan"
+          position="0 0 0"
+          rotation="0 0 0"
+          scale="1 1 1"
+          animation-mixer="clip: *; loop: repeat">
+        </a-entity>
       </a-entity>
     </a-entity>
   </a-scene>
@@ -87,10 +90,10 @@
   <script>
     const DEVELOPER_TOKEN = "64e94096aa570f86962c78e6804785f377c45317b8f1c5836c3470c73f3d105f";
 
-    // マップIDと表示するモデルの対応表
+    // マップIDと表示するラッパー要素の対応表
     const ROOMS = {
-      153943: { name: "部屋1", entityId: "char-room1" },
-      153942: { name: "電算室", entityId: "char-densan" }
+      153943: { name: "部屋1", wrapId: "wrap-room1", charId: "char-room1" },
+      153942: { name: "電算室", wrapId: "wrap-densan", charId: "char-densan" }
     };
 
     const sceneEl = document.getElementById('ar-scene');
@@ -107,15 +110,49 @@
     let scanTimer = null;
     let tryCount = 0;
     let mediaStream = null;
-    let savedImmersalData = null;
+    let pendingImmersalData = null;
+    let pendingRoomName = "";
 
-    // すべてのモデルのカリング防止（近づいても消えないようにする）
+    // モデルのフラスタムカリング解除（近づいたりアニメーションで動いても消えないようにする）
     ['char-room1', 'char-densan'].forEach(id => {
       document.getElementById(id).addEventListener('model-loaded', (e) => {
         e.detail.model.traverse((node) => {
-          if (node.isMesh) node.frustumCulled = false;
+          if (node.isMesh || node.isSkinnedMesh) {
+            node.frustumCulled = false;
+          }
         });
       });
+    });
+
+    // ARCore(WebXR)モードに完全に切り替わった瞬間に発火するイベント
+    sceneEl.addEventListener('enter-vr', () => {
+      if (!sceneEl.is('ar-mode') || !pendingImmersalData) return;
+
+      const camObj = document.getElementById('ar-camera').object3D;
+      let frames = 0;
+
+      // ARCoreの6DoFセンサーがカメラ位置を更新し始めるまで数フレーム待ってから配置
+      const placeWhenTrackingReady = () => {
+        frames++;
+        camObj.updateMatrixWorld(true);
+        const hasPose = camObj.position.lengthSq() > 0 || camObj.quaternion.x !== 0 || camObj.quaternion.y !== 0;
+
+        if ((hasPose && frames >= 5) || frames >= 30) {
+          applyImmersalTransform(pendingImmersalData);
+          showDetectedRoomModel(pendingImmersalData.map);
+          vpsWorldRoot.setAttribute('visible', true);
+
+          hudEl.style.borderColor = "#10b981";
+          statusEl.style.color = "#34d399";
+          statusEl.textContent = `✅ 【${pendingRoomName}】ARCore空間固定完了！`;
+          debugEl.textContent = `6DoF固定成功 (MapID: ${pendingImmersalData.map})`;
+          relocBtn.style.display = 'inline-block';
+          pendingImmersalData = null;
+        } else {
+          requestAnimationFrame(placeWhenTrackingReady);
+        }
+      };
+      requestAnimationFrame(placeWhenTrackingReady);
     });
 
     async function initCamera() {
@@ -146,7 +183,7 @@
 
     async function resetAndRelocalize() {
       isLocked = false;
-      savedImmersalData = null;
+      pendingImmersalData = null;
       relocBtn.style.display = 'none';
       vpsWorldRoot.setAttribute('visible', false);
       hideAllModels();
@@ -166,7 +203,7 @@
 
     function hideAllModels() {
       Object.values(ROOMS).forEach(room => {
-        document.getElementById(room.entityId).setAttribute('visible', false);
+        document.getElementById(room.wrapId).setAttribute('visible', false);
       });
     }
 
@@ -174,11 +211,7 @@
       hideAllModels();
       const targetRoom = ROOMS[mapId];
       if (targetRoom) {
-        const el = document.getElementById(targetRoom.entityId);
-        el.setAttribute('visible', true);
-        // アニメーションを確実に最初から再生させる
-        el.removeAttribute('animation-mixer');
-        el.setAttribute('animation-mixer', 'clip: *; loop: repeat');
+        document.getElementById(targetRoom.wrapId).setAttribute('visible', true);
       }
     }
 
@@ -193,7 +226,6 @@
       const base64Image = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
 
       const focal = Math.max(canvas.width, canvas.height) * 0.8;
-      // ROOMSに登録した全マップIDを配列にして送信
       const mapIdsPayload = Object.keys(ROOMS).map(id => ({ id: Number(id) }));
 
       const payload = {
@@ -215,10 +247,9 @@
         if (data.error === "none" && data.success) {
           isLocked = true;
           clearInterval(scanTimer);
-          savedImmersalData = data;
 
           const roomName = ROOMS[data.map] ? ROOMS[data.map].name : `ID:${data.map}`;
-          statusEl.textContent = `✅ 【${roomName}】を認識！ARCore空間固定へ切替中...`;
+          statusEl.textContent = `✅ 【${roomName}】を認識！ARCoreへ切替中...`;
           debugEl.textContent = `MapID: ${data.map} (${tryCount}回目で認識)`;
 
           await switchToARCore(data, roomName);
@@ -241,23 +272,18 @@
 
       if (navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')) {
         try {
+          pendingImmersalData = data;
+          pendingRoomName = roomName;
           await sceneEl.enterAR();
-          setTimeout(() => {
-            applyImmersalTransform(data);
-            showDetectedRoomModel(data.map);
-            vpsWorldRoot.setAttribute('visible', true);
-            hudEl.style.borderColor = "#10b981";
-            statusEl.style.color = "#34d399";
-            statusEl.textContent = `✅ 【${roomName}】空間固定完了！歩き回れます`;
-            relocBtn.style.display = 'inline-block';
-          }, 400);
           return;
         } catch (e) {
-          debugEl.textContent = `WebXR切替エラー: ${e.message}`;
+          debugEl.textContent = `ARCore起動失敗(3DoF表示): ${e.message}`;
         }
+      } else {
+        debugEl.textContent = "注意: この環境はWebXR(ARCore)非対応のため3DoF表示中";
       }
 
-      // フォールバック表示
+      // WebXRが使えない場合のみのフォールバック表示
       await initCamera();
       applyImmersalTransform(data);
       showDetectedRoomModel(data.map);
