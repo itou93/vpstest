@@ -580,7 +580,6 @@
               <a-asset-item id="asset-senkou" src="maya/senkou.glb"></a-asset-item>
               <a-asset-item id="asset-densan" src="maya/densan.glb"></a-asset-item>
               <a-asset-item id="asset-puro1" src="maya/purousiro.glb"></a-asset-item>
-              <a-asset-item id="asset-puro2" src="maya/purousiro2.glb"></a-asset-item>
             </a-assets>
 
             <a-entity light="type: ambient; color: #ffffff; intensity: 0.95;"></a-entity>
@@ -591,10 +590,10 @@
             <a-entity id="vps-world-root" visible="false">
               <a-entity id="entity-senkou" gltf-model="#asset-senkou" position="0 0 0" rotation="0 0 0" scale="1 1 1" visible="false" animation-mixer="clip: *; loop: repeat"></a-entity>
               <a-entity id="entity-densan" gltf-model="#asset-densan" position="0 0 0" rotation="0 0 0" scale="1 1 1" visible="false" animation-mixer="clip: *; loop: repeat"></a-entity>
-              <a-entity id="entity-puro1" gltf-model="#asset-puro1" position="0 0 0" rotation="0 0 0" scale="1 1 1" visible="false"
+              <a-entity id="entity-puro1" gltf-model="#asset-puro" position="0 0 0" rotation="0 0 0" scale="1 1 1" visible="false"
                 animation__float="property: position; from: 0 0 0; to: 0 0.08 0; dir: alternate; dur: 2000; easing: easeInOutSine; loop: true"
                 animation__sway="property: rotation; from: 0 -4 0; to: 0 4 0; dir: alternate; dur: 3200; easing: easeInOutSine; loop: true"></a-entity>
-              <a-entity id="entity-puro2" gltf-model="#asset-puro2" position="0 0 0" rotation="0 0 0" scale="1 1 1" visible="false"
+              <a-entity id="entity-puro2" gltf-model="#asset-puro" position="0 0 0" rotation="0 0 0" scale="1 1 1" visible="false"
                 animation__float="property: position; from: 0 0 0; to: 0 0.08 0; dir: alternate; dur: 2000; easing: easeInOutSine; loop: true"
                 animation__sway="property: rotation; from: 0 -4 0; to: 0 4 0; dir: alternate; dur: 3200; easing: easeInOutSine; loop: true"></a-entity>
             </a-entity>
