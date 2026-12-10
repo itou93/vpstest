@@ -192,9 +192,21 @@
       updateMinimap(targetFromDoor, 'door', '入室中（スキャン待ち）');
     }
 
-    function goToDoorMind() {
+    async function goToDoorMind() {
+      // カメラが動いていれば停止
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+      }
+      // WebXR（ARCore）起動中なら先に終了させる（これがないとページ移動がブロックされる）
+      if (sceneEl && sceneEl.is('ar-mode')) {
+        try {
+          await sceneEl.exitVR();
+        } catch (e) {
+          console.warn(e);
+        }
+      }
       const query = detectedRoomKey ? `?room=${detectedRoomKey}` : '';
-      window.location.href = `next.html${query}`;
+      window.location.assign(`next.html${query}`);
     }
 
     // 3Dモデル・2D板ポリゴンそれぞれの最適化
