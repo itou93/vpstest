@@ -40,9 +40,6 @@
       fill: #10b981; stroke: #ffffff; stroke-width: 2.2;
       filter: drop-shadow(0 0 6px #34d399);
     }
-    .map-room.target-door {
-      fill: #2563eb; stroke: #93c5fd; stroke-width: 2;
-    }
     .map-label {
       fill: #f8fafc; font-size: 9px; font-weight: bold;
       text-anchor: middle; dominant-baseline: middle;
@@ -54,9 +51,9 @@
       border-radius: 10px; border: 1px solid #38bdf8;
     }
 
-    /* 下部操作パネル */
+    /* 下部操作パネル＋共通3ボタン（上段2つ＋下段ホーム） */
     #hud {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
       width: 92%; max-width: 420px;
       background: rgba(15, 23, 42, 0.92); color: #fff;
       padding: 12px 14px; border-radius: 18px; border: 2px solid #f59e0b;
@@ -70,9 +67,20 @@
     .btn {
       flex: 1; background: #10b981; color: #fff; border: none; border-radius: 12px;
       padding: 11px 8px; font-weight: bold; font-size: 13px; cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
     }
+    .btn:active { transform: scale(0.97); }
     .btn:disabled { background: #64748b; cursor: not-allowed; opacity: 0.7; }
     .btn-door { background: #0284c7; }
+    .btn-room-active { outline: 2px solid #ffffff; }
+    .btn-home {
+      width: 100%;
+      margin-top: 8px;
+      background: #334155;
+      border: 1px solid #64748b;
+      padding: 9px 8px;
+      font-size: 13px;
+    }
   </style>
 </head>
 <body>
@@ -98,16 +106,17 @@
         <text x="60" y="83" class="map-label">プログラミング室</text>
       </svg>
     </div>
-    <div id="minimap-badge">現在地：スキャン待ち</div>
+    <div id="minimap-badge">現在地：入室直後</div>
 
-    <!-- 下部の操作パネル -->
+    <!-- 下部の操作パネル（上段2つ＋下段ホーム） -->
     <div id="hud">
       <div id="status">カメラを起動しています...</div>
       <div id="debug-log">映像の準備完了までお待ちください</div>
       <div class="btn-row">
         <button id="door-btn" class="btn btn-door" onclick="goToDoorMind()">🚪 扉を読み取る</button>
-        <button id="start-btn" class="btn" onclick="handleRoomButton()" disabled>⏳ カメラ準備中...</button>
+        <button id="start-btn" class="btn btn-room-active" onclick="handleRoomButton()" disabled>⏳ カメラ準備中...</button>
       </div>
+      <button id="home-btn" class="btn btn-home" onclick="goToMenu()">🏠 ホーム</button>
     </div>
   </div>
 
@@ -172,32 +181,25 @@
     let capturedCamMatrix = null;
     let detectedRoomKey = "";
 
-    function updateMinimap(roomKey, state, labelText) {
+    function updateMinimap(roomKey, labelText) {
       ['senkou', 'densan', 'puro'].forEach(k => {
         const el = document.getElementById(`map-room-${k}`);
-        if (!el) return;
-        el.classList.remove('active', 'target-door');
-        if (k === roomKey) {
-          if (state === 'room') el.classList.add('active');
-          else if (state === 'door') el.classList.add('target-door');
-        }
+        if (el) el.classList.toggle('active', k === roomKey);
       });
       if (labelText) document.getElementById('minimap-badge').textContent = labelText;
     }
 
-    // 扉ページから渡された部屋情報があればミニマップを青く点灯させておく
     const urlParams = new URLSearchParams(window.location.search);
-    const targetFromDoor = urlParams.get('target');
-    if (targetFromDoor) {
-      updateMinimap(targetFromDoor, 'door', '入室中（スキャン待ち）');
+    const prevRoomFromDoor = urlParams.get('room');
+    if (prevRoomFromDoor) {
+      detectedRoomKey = prevRoomFromDoor;
+      updateMinimap(prevRoomFromDoor, '入室中（スキャン待ち）');
     }
 
-    async function goToDoorMind() {
-      // カメラが動いていれば停止
+    async function cleanupBeforeNavigate() {
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
       }
-      // WebXR（ARCore）起動中なら先に終了させる（これがないとページ移動がブロックされる）
       if (sceneEl && sceneEl.is('ar-mode')) {
         try {
           await sceneEl.exitVR();
@@ -205,11 +207,19 @@
           console.warn(e);
         }
       }
+    }
+
+    async function goToDoorMind() {
+      await cleanupBeforeNavigate();
       const query = detectedRoomKey ? `?room=${detectedRoomKey}` : '';
       window.location.assign(`next.html${query}`);
     }
 
-    // 3Dモデル・2D板ポリゴンそれぞれの最適化
+    async function goToMenu() {
+      await cleanupBeforeNavigate();
+      window.location.assign('menu.html');
+    }
+
     Object.values(MAPS_CONFIG).forEach(cfg => {
       const el = document.getElementById(cfg.entityId);
       if (!el) return;
@@ -262,7 +272,6 @@
       debugEl.textContent = err.message;
     });
 
-    // 1つのボタンで「初回認識」と「別エリア・別部屋の再認識」を両方担当
     async function handleRoomButton() {
       if (isLocked) {
         isLocked = false;
@@ -410,7 +419,7 @@
 
           if (roomInfo) {
             detectedRoomKey = roomInfo.roomKey;
-            updateMinimap(roomInfo.roomKey, 'room', `現在地：${roomInfo.shortName}`);
+            updateMinimap(roomInfo.roomKey, `現在地：${roomInfo.shortName}`);
           }
 
           hudEl.style.borderColor = "#10b981";
@@ -419,7 +428,7 @@
           debugEl.textContent = `MapID: ${data.map} / 原点距離: ${Math.hypot(data.px, data.py, data.pz).toFixed(2)}m`;
 
           startBtn.disabled = false;
-          startBtn.textContent = "🔄 別の場所を読み取る";
+          startBtn.textContent = "🏠 部屋を読み取る";
         } else {
           statusEl.textContent = "⚠️ 情報量が不足しています。部屋全体が映る向きで再試行してください";
           debugEl.textContent = `error=${data.error}, success=${data.success}`;
