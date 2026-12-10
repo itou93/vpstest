@@ -38,8 +38,10 @@
       fill: #10b981; stroke: #ffffff; stroke-width: 2.2;
       filter: drop-shadow(0 0 6px #34d399);
     }
-    .map-room.target-door {
-      fill: #2563eb; stroke: #93c5fd; stroke-width: 2;
+    .map-corridor.active {
+      fill: rgba(56, 189, 248, 0.45);
+      stroke: #38bdf8;
+      stroke-width: 1.5;
     }
     .map-label {
       fill: #f8fafc; font-size: 9px; font-weight: bold;
@@ -52,22 +54,40 @@
       border-radius: 10px; border: 1px solid #38bdf8; z-index: 10000;
     }
 
-    /* 下部パネル＋切り替えボタン */
+    /* 下部パネル＋共通3ボタン（上段2つ＋下段ホーム） */
     #hud-panel {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      width: 92%; max-width: 400px; z-index: 9999;
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      width: 92%; max-width: 420px; z-index: 9999;
       background: rgba(15, 23, 42, 0.92); color: #fff;
-      padding: 12px 16px; border-radius: 18px; border: 2px solid #38bdf8;
+      padding: 12px 14px; border-radius: 18px; border: 2px solid #38bdf8;
       text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
     #hud-title { font-weight: bold; font-size: 14px; color: #38bdf8; margin-bottom: 4px; }
     #hud-msg { font-size: 12px; color: #e2e8f0; margin: 0 0 10px 0; line-height: 1.4; }
-    .switch-btn {
-      width: 100%; background: #059669; color: #fff; border: none;
-      border-radius: 12px; padding: 12px; font-weight: bold; font-size: 14px;
-      cursor: pointer; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.4);
+
+    .btn-row { display: flex; gap: 8px; justify-content: center; }
+    .btn {
+      flex: 1; border: none; border-radius: 12px;
+      padding: 11px 8px; font-weight: bold; font-size: 13px;
+      cursor: pointer; color: #fff; transition: transform 0.1s, opacity 0.2s;
     }
-    .switch-btn:active { transform: scale(0.98); }
+    .btn:active { transform: scale(0.97); }
+    .btn-door {
+      background: #0284c7;
+      outline: 2px solid #ffffff;
+    }
+    .btn-room {
+      background: #10b981;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+    }
+    .btn-home {
+      width: 100%;
+      margin-top: 8px;
+      background: #334155;
+      border: 1px solid #64748b;
+      padding: 9px 8px;
+      font-size: 13px;
+    }
   </style>
 </head>
 <body>
@@ -76,8 +96,8 @@
   <div id="minimap-wrapper">
     <svg id="minimap-svg" viewBox="0 0 120 120">
       <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(56,189,248,0.25)" stroke-width="1"/>
-      <rect x="49" y="14" width="22" height="92" rx="4" fill="rgba(148,163,184,0.22)"/>
-      <text x="60" y="60" fill="#94a3b8" font-size="7" text-anchor="middle" dominant-baseline="middle">廊下</text>
+      <rect id="map-corridor" class="map-corridor active" x="49" y="14" width="22" height="92" rx="4" fill="rgba(148,163,184,0.22)"/>
+      <text x="60" y="60" fill="#e2e8f0" font-size="7" text-anchor="middle" dominant-baseline="middle">廊下</text>
 
       <rect id="map-room-senkou" class="map-room" x="12" y="24" width="33" height="32" rx="5"/>
       <text x="28.5" y="40" class="map-label">穿孔室</text>
@@ -89,14 +109,18 @@
       <text x="60" y="83" class="map-label">プログラミング室</text>
     </svg>
   </div>
-  <div id="minimap-badge">現在地：廊下（扉スキャン）</div>
+  <div id="minimap-badge">現在地：廊下</div>
 
   <div id="ar-container"></div>
 
   <div id="hud-panel">
     <div id="hud-title">🚪 扉マーカーをスキャン中</div>
     <p id="hud-msg">ドアに貼られたマーカーにカメラをかざしてください</p>
-    <button class="switch-btn" onclick="goToRoomVPS()">🏠 中に入ったら「部屋を読み取る」へ</button>
+    <div class="btn-row">
+      <button id="door-btn" class="btn btn-door" onclick="stayDoorMode()">🚪 扉を読み取る</button>
+      <button id="room-btn" class="btn btn-room" onclick="goToRoomVPS()">🏠 部屋を読み取る</button>
+    </div>
+    <button id="home-btn" class="btn btn-home" onclick="goToMenu()">🏠 ホーム</button>
   </div>
 
   <script>
@@ -145,31 +169,48 @@
       }
     ];
 
-    let lastDetectedRoomKey = "";
+    const ROOM_NAMES = {
+      senkou: "穿孔室",
+      densan: "電算室",
+      puro: "プログラミング室"
+    };
 
-    function updateMinimap(roomKey, state, labelText) {
+    const params = new URLSearchParams(window.location.search);
+    let currentVerifiedRoom = params.get('room') || "";
+
+    function syncMinimap() {
+      const corridorEl = document.getElementById('map-corridor');
       ['senkou', 'densan', 'puro'].forEach(k => {
         const el = document.getElementById(`map-room-${k}`);
-        if (!el) return;
-        el.classList.remove('active', 'target-door');
-        if (k === roomKey) {
-          if (state === 'room') el.classList.add('active');
-          else if (state === 'door') el.classList.add('target-door');
-        }
+        if (el) el.classList.toggle('active', k === currentVerifiedRoom);
       });
-      if (labelText) document.getElementById('minimap-badge').textContent = labelText;
+
+      if (currentVerifiedRoom && ROOM_NAMES[currentVerifiedRoom]) {
+        if (corridorEl) corridorEl.classList.remove('active');
+        document.getElementById('minimap-badge').textContent = `直前の部屋：${ROOM_NAMES[currentVerifiedRoom]}`;
+      } else {
+        if (corridorEl) corridorEl.classList.add('active');
+        document.getElementById('minimap-badge').textContent = "現在地：廊下";
+      }
     }
 
-    // URLパラメータで前の部屋情報が渡されていればミニマップに反映
-    const params = new URLSearchParams(window.location.search);
-    const prevRoom = params.get('room');
-    if (prevRoom) {
-      updateMinimap(prevRoom, 'room', '移動中（扉スキャン）');
+    syncMinimap();
+
+    function stayDoorMode() {
+      const hudTitle = document.getElementById('hud-title');
+      const hudMsg = document.getElementById('hud-msg');
+      hudTitle.textContent = "🚪 扉マーカーをスキャン中";
+      hudTitle.style.color = "#38bdf8";
+      hudMsg.textContent = "ドアに貼られたマーカーにカメラをかざしてください";
     }
 
     function goToRoomVPS() {
-      const query = lastDetectedRoomKey ? `?target=${lastDetectedRoomKey}` : '';
-      window.location.href = `vps.html${query}`;
+      const query = currentVerifiedRoom ? `?room=${currentVerifiedRoom}` : '';
+      window.location.assign(`vps.html${query}`);
+    }
+
+    function goToMenu() {
+      window.location.assign('menu.html');
     }
 
     function createCardDataURL(title, text, accentColor) {
@@ -343,11 +384,9 @@
           if (!targetEl) return;
 
           targetEl.addEventListener('targetFound', () => {
-            lastDetectedRoomKey = door.roomKey;
             hudTitle.textContent = `✨ ${door.cardTitle}`;
             hudTitle.style.color = "#34d399";
-            hudMsg.textContent = `${door.arrowLabel}（中に入ったら下の緑ボタンを押してね）`;
-            updateMinimap(door.roomKey, 'door', `入口：${door.name}`);
+            hudMsg.textContent = `${door.arrowLabel}（中に入ったら「🏠 部屋を読み取る」を押してね）`;
           });
 
           targetEl.addEventListener('targetLost', () => {
