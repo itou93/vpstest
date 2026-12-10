@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>扉MindAR（揺れ軽減＋大型カード＋カード下奥行き連続矢印）</title>
+
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.2/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100vw; height: 100vh;
+      overflow: hidden; font-family: sans-serif; background: #000;
+    }
+    #ar-container, a-scene {
+      position: fixed !important; top: 0 !important; left: 0 !important;
+      width: 100vw !important; height: 100vh !important; z-index: 1 !important;
+    }
+    .mindar-ui-overlay, .mindar-ui-scanning { display: none !important; }
+
+    .door-selector {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 10000; display: flex; gap: 6px;
+      background: rgba(15, 23, 42, 0.85); padding: 6px;
+      border-radius: 20px; border: 2px solid #38bdf8;
+    }
+    .door-btn {
+      background: transparent; color: #e2e8f0; border: none;
+      padding: 8px 14px; border-radius: 14px; font-weight: bold;
+      font-size: 13px; cursor: pointer; white-space: nowrap;
+    }
+    .door-btn.active {
+      background: #0284c7; color: #ffffff;
+    }
+
+    #hud-panel {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      width: 90%; max-width: 380px; z-index: 9999;
+      background: rgba(15, 23, 42, 0.9); color: #fff;
+      padding: 14px 18px; border-radius: 16px; border: 2px solid #38bdf8;
+      text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    #hud-title { font-weight: bold; font-size: 15px; color: #38bdf8; margin-bottom: 4px; }
+    #hud-msg { font-size: 13px; color: #e2e8f0; margin: 0; line-height: 1.4; }
+  </style>
+</head>
+<body>
+
+  <div class="door-selector">
+    <button id="btn-senkou" class="door-btn" onclick="switchDoor('senkou')">穿孔室</button>
+    <button id="btn-densan" class="door-btn" onclick="switchDoor('densan')">電算室</button>
+    <button id="btn-puro" class="door-btn" onclick="switchDoor('puro')">puroルーム</button>
+  </div>
+
+  <div id="ar-container"></div>
+
+  <div id="hud-panel">
+    <div id="hud-title">🚪 扉マーカーをスキャン中</div>
+    <p id="hud-msg">ドアに貼られたマーカーにカメラをかざしてください</p>
+  </div>
+
+  <script>
+    const DOORS_DATA = {
+      senkou: {
+        name: "穿孔室",
+        mind: "mind/senkousitu.mind",
+        model: "maya/zyougi_saisin.glb",
+        modelScale: "12 12 12",
+        modelPos: "-0.35 0.90 0.1",
+        modelRot: "0 0 0",
+        cardPos: "0 -0.05 0.12",
+        cardColor: "#2563eb",
+        cardTitle: "次の部屋：穿孔室",
+        cardText: "電子工作で作った作品に\nノートPCでプログラムを書き込んで動かす部屋だよ！",
+        arrowLabel: "このドアの中へ進む"
+      },
+      densan: {
+        name: "電算室",
+        mind: "mind/densan.mind",
+        model: "maya/zyougi_saisin.glb",
+        modelScale: "12 12 12",
+        modelPos: "-0.35 0.90 0.1",
+        modelRot: "0 0 0",
+        cardPos: "0 -0.05 0.12",
+        cardColor: "#059669",
+        cardTitle: "次の部屋：電子計算機室",
+        cardText: "3DソフトでのCG制作や\n本格的な動画編集などに使われる部屋だよ！",
+        arrowLabel: "電算室の中へ進む"
+      },
+      puro: {
+        name: "puroルーム",
+        mind: "mind/puro.mind",
+        model: "maya/zyougi_saisin.glb",
+        modelScale: "12 12 12",
+        modelPos: "-0.35 0.90 0.1",
+        modelRot: "0 0 0",
+        cardPos: "0 -0.05 0.12",
+        cardColor: "#d97706",
+        cardTitle: "次の部屋：プログラミング室",
+        cardText: "プログラミングの基本を\n学ぶ授業を受けるための部屋だよ！",
+        arrowLabel: "puroルームへ進む"
+      }
+    };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentDoorKey = (urlParams.get('door') || 'senkou').toLowerCase();
+    if (!DOORS_DATA[currentDoorKey]) currentDoorKey = 'senkou';
+
+    const config = DOORS_DATA[currentDoorKey];
+
+    function createCardDataURL(title, text, accentColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 560;
+      const ctx = canvas.getContext('2d');
+
+      const pad = 20, r = 44;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, canvas.width - pad * 2, canvas.height - pad * 2, r);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = accentColor;
+      ctx.stroke();
+      ctx.clip();
+
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(pad, pad, canvas.width - pad * 2, 140);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 58px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, canvas.width / 2, pad + 72);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 42px sans-serif';
+      const lines = text.split('\n');
+      const lineHeight = 76;
+      const startY = 345 - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, i) => ctx.fillText(line, canvas.width / 2, startY + i * lineHeight));
+
+      ctx.restore();
+      return canvas.toDataURL('image/png');
+    }
+
+    function createChevronDataURL() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.save();
+      ctx.translate(256, 256);
+
+      const drawChevronPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(-85, -195);
+        ctx.lineTo(25, -195);
+        ctx.lineTo(175, 0);
+        ctx.lineTo(25, 195);
+        ctx.lineTo(-85, 195);
+        ctx.lineTo(65, 0);
+        ctx.closePath();
+      };
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+
+      drawChevronPath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 46;
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.stroke();
+
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      ctx.restore();
+      return canvas.toDataURL('image/png');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.door-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById(`btn-${currentDoorKey}`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const hudTitle = document.getElementById('hud-title');
+      const hudMsg = document.getElementById('hud-msg');
+      hudTitle.textContent = `🚪 ${config.name}の扉スキャン中`;
+      hudMsg.textContent = `${config.name}のドアマーカーにカメラをかざしてください`;
+
+      const cardUrl = createCardDataURL(config.cardTitle, config.cardText, config.cardColor);
+      const chevronUrl = createChevronDataURL();
+
+      const container = document.getElementById('ar-container');
+      container.innerHTML = `
+        <a-scene
+          id="ar-scene"
+          mindar-image="imageTargetSrc: ${config.mind}; autoStart: true; uiLoading: no; uiError: no; maxTrack: 1; warmupTolerance: 10; missTolerance: 8; filterMinCF: 0.0001; filterBeta: 0.005;"
+          color-space="sRGB"
+          renderer="colorManagement: true, physicallyCorrectLights: true"
+          vr-mode-ui="enabled: false"
+          device-orientation-permission-ui="enabled: false">
+
+          <a-assets>
+            <a-asset-item id="door-char-asset" src="${config.model}"></a-asset-item>
+            <img id="door-card-img" src="${cardUrl}">
+            <img id="door-chevron-img" src="${chevronUrl}">
+          </a-assets>
+
+          <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+          <a-entity light="type: ambient; color: #ffffff; intensity: 2.0;"></a-entity>
+          <a-entity light="type: directional; color: #ffffff; intensity: 1.0;" position="1 2 1"></a-entity>
+
+          <a-entity mindar-image-target="targetIndex: 0" id="target-0">
+            <a-entity
+              gltf-model="#door-char-asset"
+              animation-mixer="clip: *; loop: repeat;"
+              position="${config.modelPos}"
+              scale="${config.modelScale}"
+              rotation="${config.modelRot}">
+            </a-entity>
+
+            <a-plane
+              src="#door-card-img"
+              position="${config.cardPos}"
+              rotation="0 0 0"
+              width="2.65"
+              height="1.45"
+              material="shader: flat; transparent: true; side: double;">
+            </a-plane>
+
+            <a-entity id="bottom-depth-arrow-group" position="0 -1.05 0.1"></a-entity>
+          </a-entity>
+        </a-scene>
+      `;
+
+      const arrowGroup = document.getElementById('bottom-depth-arrow-group');
+      const count = 4;
+
+      for (let i = 0; i < count; i++) {
+        const chev = document.createElement('a-plane');
+        chev.setAttribute('src', '#door-chevron-img');
+        chev.setAttribute('width', '0.62');
+        chev.setAttribute('height', '0.62');
+        chev.setAttribute('material', 'shader: flat; transparent: true; side: double;');
+
+        const yPos = -(i * 0.08);
+        const zPos = 0.15 - (i * 0.30);
+        chev.setAttribute('position', `0 ${yPos.toFixed(2)} ${zPos.toFixed(2)}`);
+        chev.setAttribute('rotation', '-55 0 90');
+
+        const delayMs = i * 160;
+        chev.setAttribute('animation__wave', {
+          property: 'scale',
+          from: '0.90 0.90 0.90',
+          to: '1.16 1.16 1.16',
+          dir: 'alternate',
+          dur: 450,
+          delay: delayMs,
+          easing: 'easeInOutSine',
+          loop: true
+        });
+
+        arrowGroup.appendChild(chev);
+      }
+
+      const sceneEl = document.getElementById('ar-scene');
+      const attachEvents = () => {
+        const target0 = document.getElementById('target-0');
+        if (!target0) return;
+        target0.addEventListener('targetFound', () => {
+          hudTitle.textContent = `✨ ${config.cardTitle}`;
+          hudTitle.style.color = "#34d399";
+          hudMsg.textContent = `${config.arrowLabel}（中に入ったら「部屋を読み取る」を押してね）`;
+        });
+        target0.addEventListener('targetLost', () => {
+          hudTitle.textContent = `🚪 ${config.name}の扉スキャン中`;
+          hudTitle.style.color = "#38bdf8";
+          hudMsg.textContent = `${config.name}のドアマーカーにカメラをかざしてください`;
+        });
+      };
+
+      if (sceneEl.hasLoaded) attachEvents();
+      else sceneEl.addEventListener('loaded', attachEvents);
+    });
+
+    function switchDoor(doorKey) {
+      if (doorKey === currentDoorKey) return;
+      window.location.href = `?door=${doorKey}`;
+    }
+  </script>
+</body>
+</html>
