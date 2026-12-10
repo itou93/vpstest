@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>扉MindAR（揺れ軽減＋大型カード＋カード下奥行き連続矢印）</title>
+  <title>🚪 扉スキャン（MindAR）</title>
 
   <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
@@ -20,52 +20,91 @@
     }
     .mindar-ui-overlay, .mindar-ui-scanning { display: none !important; }
 
-    .door-selector {
-      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
-      z-index: 10000; display: flex; gap: 6px;
-      background: rgba(15, 23, 42, 0.85); padding: 6px;
-      border-radius: 20px; border: 2px solid #38bdf8;
+    /* 左上の丸いフロアミニマップ */
+    #minimap-wrapper {
+      position: fixed; top: 14px; left: 14px;
+      width: 118px; height: 118px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.88);
+      border: 3px solid #38bdf8;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      overflow: hidden; z-index: 10000;
     }
-    .door-btn {
-      background: transparent; color: #e2e8f0; border: none;
-      padding: 8px 14px; border-radius: 14px; font-weight: bold;
-      font-size: 13px; cursor: pointer; white-space: nowrap;
+    #minimap-svg { width: 100%; height: 100%; }
+    .map-room {
+      fill: rgba(51, 65, 85, 0.85); stroke: #94a3b8; stroke-width: 1.5;
+      transition: all 0.3s ease;
     }
-    .door-btn.active {
-      background: #0284c7; color: #ffffff;
+    .map-room.active {
+      fill: #10b981; stroke: #ffffff; stroke-width: 2.2;
+      filter: drop-shadow(0 0 6px #34d399);
+    }
+    .map-room.target-door {
+      fill: #2563eb; stroke: #93c5fd; stroke-width: 2;
+    }
+    .map-label {
+      fill: #f8fafc; font-size: 9px; font-weight: bold;
+      text-anchor: middle; dominant-baseline: middle;
+    }
+    #minimap-badge {
+      position: fixed; top: 136px; left: 14px; width: 118px;
+      text-align: center; background: rgba(15, 23, 42, 0.85); color: #38bdf8;
+      font-size: 10px; font-weight: bold; padding: 3px 0;
+      border-radius: 10px; border: 1px solid #38bdf8; z-index: 10000;
     }
 
+    /* 下部パネル＋切り替えボタン */
     #hud-panel {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      width: 90%; max-width: 380px; z-index: 9999;
-      background: rgba(15, 23, 42, 0.9); color: #fff;
-      padding: 14px 18px; border-radius: 16px; border: 2px solid #38bdf8;
-      text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: 92%; max-width: 400px; z-index: 9999;
+      background: rgba(15, 23, 42, 0.92); color: #fff;
+      padding: 12px 16px; border-radius: 18px; border: 2px solid #38bdf8;
+      text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
-    #hud-title { font-weight: bold; font-size: 15px; color: #38bdf8; margin-bottom: 4px; }
-    #hud-msg { font-size: 13px; color: #e2e8f0; margin: 0; line-height: 1.4; }
+    #hud-title { font-weight: bold; font-size: 14px; color: #38bdf8; margin-bottom: 4px; }
+    #hud-msg { font-size: 12px; color: #e2e8f0; margin: 0 0 10px 0; line-height: 1.4; }
+    .switch-btn {
+      width: 100%; background: #059669; color: #fff; border: none;
+      border-radius: 12px; padding: 12px; font-weight: bold; font-size: 14px;
+      cursor: pointer; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.4);
+    }
+    .switch-btn:active { transform: scale(0.98); }
   </style>
 </head>
 <body>
 
-  <div class="door-selector">
-    <button id="btn-senkou" class="door-btn" onclick="switchDoor('senkou')">穿孔室</button>
-    <button id="btn-densan" class="door-btn" onclick="switchDoor('densan')">電算室</button>
-    <button id="btn-puro" class="door-btn" onclick="switchDoor('puro')">puroルーム</button>
+  <!-- 左上の丸いミニマップ -->
+  <div id="minimap-wrapper">
+    <svg id="minimap-svg" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(56,189,248,0.25)" stroke-width="1"/>
+      <rect x="49" y="14" width="22" height="92" rx="4" fill="rgba(148,163,184,0.22)"/>
+      <text x="60" y="60" fill="#94a3b8" font-size="7" text-anchor="middle" dominant-baseline="middle">廊下</text>
+
+      <rect id="map-room-senkou" class="map-room" x="12" y="24" width="33" height="32" rx="5"/>
+      <text x="28.5" y="40" class="map-label">穿孔室</text>
+
+      <rect id="map-room-densan" class="map-room" x="75" y="24" width="33" height="32" rx="5"/>
+      <text x="91.5" y="40" class="map-label">電算室</text>
+
+      <rect id="map-room-puro" class="map-room" x="26" y="68" width="68" height="30" rx="5"/>
+      <text x="60" y="83" class="map-label">プログラミング室</text>
+    </svg>
   </div>
+  <div id="minimap-badge">現在地：廊下（扉スキャン）</div>
 
   <div id="ar-container"></div>
 
   <div id="hud-panel">
     <div id="hud-title">🚪 扉マーカーをスキャン中</div>
     <p id="hud-msg">ドアに貼られたマーカーにカメラをかざしてください</p>
+    <button class="switch-btn" onclick="goToRoomVPS()">🏠 中に入ったら「部屋を読み取る」へ</button>
   </div>
 
   <script>
-    const DOORS_DATA = {
-      senkou: {
+    const DOORS_LIST = [
+      {
+        index: 0,
+        roomKey: "senkou",
         name: "穿孔室",
-        mind: "mind/senkousitu.mind",
         model: "maya/zyougi_saisin.glb",
         modelScale: "12 12 12",
         modelPos: "-0.35 0.90 0.1",
@@ -73,12 +112,13 @@
         cardPos: "0 -0.05 0.12",
         cardColor: "#2563eb",
         cardTitle: "次の部屋：穿孔室",
-        cardText: "電子工作で作った作品に\nノートPCでプログラムを書き込んで動かす部屋だよ！",
+        cardText: "電子工作で作った作品に\nノートPCでプログラミングして動かす部屋だよ！",
         arrowLabel: "このドアの中へ進む"
       },
-      densan: {
+      {
+        index: 1,
+        roomKey: "densan",
         name: "電算室",
-        mind: "mind/densan.mind",
         model: "maya/zyougi_saisin.glb",
         modelScale: "12 12 12",
         modelPos: "-0.35 0.90 0.1",
@@ -89,9 +129,10 @@
         cardText: "3DソフトでのCG制作や\n本格的な動画編集などに使われる部屋だよ！",
         arrowLabel: "電算室の中へ進む"
       },
-      puro: {
-        name: "puroルーム",
-        mind: "mind/puro.mind",
+      {
+        index: 2,
+        roomKey: "puro",
+        name: "プログラミング室",
         model: "maya/zyougi_saisin.glb",
         modelScale: "12 12 12",
         modelPos: "-0.35 0.90 0.1",
@@ -99,16 +140,37 @@
         cardPos: "0 -0.05 0.12",
         cardColor: "#d97706",
         cardTitle: "次の部屋：プログラミング室",
-        cardText: "プログラミングの基本を\n学ぶ授業を受けるための部屋だよ！",
+        cardText: "プログラミングの基礎を学ぶ\n授業を受けるための部屋だよ！",
         arrowLabel: "puroルームへ進む"
       }
-    };
+    ];
 
-    const urlParams = new URLSearchParams(window.location.search);
-    let currentDoorKey = (urlParams.get('door') || 'senkou').toLowerCase();
-    if (!DOORS_DATA[currentDoorKey]) currentDoorKey = 'senkou';
+    let lastDetectedRoomKey = "";
 
-    const config = DOORS_DATA[currentDoorKey];
+    function updateMinimap(roomKey, state, labelText) {
+      ['senkou', 'densan', 'puro'].forEach(k => {
+        const el = document.getElementById(`map-room-${k}`);
+        if (!el) return;
+        el.classList.remove('active', 'target-door');
+        if (k === roomKey) {
+          if (state === 'room') el.classList.add('active');
+          else if (state === 'door') el.classList.add('target-door');
+        }
+      });
+      if (labelText) document.getElementById('minimap-badge').textContent = labelText;
+    }
+
+    // URLパラメータで前の部屋情報が渡されていればミニマップに反映
+    const params = new URLSearchParams(window.location.search);
+    const prevRoom = params.get('room');
+    if (prevRoom) {
+      updateMinimap(prevRoom, 'room', '移動中（扉スキャン）');
+    }
+
+    function goToRoomVPS() {
+      const query = lastDetectedRoomKey ? `?target=${lastDetectedRoomKey}` : '';
+      window.location.href = `vps.html${query}`;
+    }
 
     function createCardDataURL(title, text, accentColor) {
       const canvas = document.createElement('canvas');
@@ -186,115 +248,119 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      document.querySelectorAll('.door-btn').forEach(b => b.classList.remove('active'));
-      const activeBtn = document.getElementById(`btn-${currentDoorKey}`);
-      if (activeBtn) activeBtn.classList.add('active');
-
       const hudTitle = document.getElementById('hud-title');
       const hudMsg = document.getElementById('hud-msg');
-      hudTitle.textContent = `🚪 ${config.name}の扉スキャン中`;
-      hudMsg.textContent = `${config.name}のドアマーカーにカメラをかざしてください`;
-
-      const cardUrl = createCardDataURL(config.cardTitle, config.cardText, config.cardColor);
       const chevronUrl = createChevronDataURL();
 
-      const container = document.getElementById('ar-container');
-      container.innerHTML = `
-        <a-scene
-          id="ar-scene"
-          mindar-image="imageTargetSrc: ${config.mind}; autoStart: true; uiLoading: no; uiError: no; maxTrack: 1; warmupTolerance: 10; missTolerance: 8; filterMinCF: 0.0001; filterBeta: 0.005;"
-          color-space="sRGB"
-          renderer="colorManagement: true, physicallyCorrectLights: true"
-          vr-mode-ui="enabled: false"
-          device-orientation-permission-ui="enabled: false">
+      let cardAssetsHTML = '';
+      let targetsHTML = '';
 
-          <a-assets>
-            <a-asset-item id="door-char-asset" src="${config.model}"></a-asset-item>
-            <img id="door-card-img" src="${cardUrl}">
-            <img id="door-chevron-img" src="${chevronUrl}">
-          </a-assets>
+      DOORS_LIST.forEach(door => {
+        const cardUrl = createCardDataURL(door.cardTitle, door.cardText, door.cardColor);
+        cardAssetsHTML += `<img id="door-card-img-${door.index}" src="${cardUrl}">`;
 
-          <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-          <a-entity light="type: ambient; color: #ffffff; intensity: 2.0;"></a-entity>
-          <a-entity light="type: directional; color: #ffffff; intensity: 1.0;" position="1 2 1"></a-entity>
-
-          <a-entity mindar-image-target="targetIndex: 0" id="target-0">
+        targetsHTML += `
+          <a-entity mindar-image-target="targetIndex: ${door.index}" id="target-${door.index}">
             <a-entity
               gltf-model="#door-char-asset"
               animation-mixer="clip: *; loop: repeat;"
-              position="${config.modelPos}"
-              scale="${config.modelScale}"
-              rotation="${config.modelRot}">
+              position="${door.modelPos}"
+              scale="${door.modelScale}"
+              rotation="${door.modelRot}">
             </a-entity>
 
             <a-plane
-              src="#door-card-img"
-              position="${config.cardPos}"
+              src="#door-card-img-${door.index}"
+              position="${door.cardPos}"
               rotation="0 0 0"
               width="2.65"
               height="1.45"
               material="shader: flat; transparent: true; side: double;">
             </a-plane>
 
-            <a-entity id="bottom-depth-arrow-group" position="0 -1.05 0.1"></a-entity>
+            <a-entity id="bottom-depth-arrow-group-${door.index}" position="0 -1.05 0.1"></a-entity>
           </a-entity>
+        `;
+      });
+
+      const container = document.getElementById('ar-container');
+      container.innerHTML = `
+        <a-scene
+          id="ar-scene"
+          mindar-image="imageTargetSrc: mind/doors.mind; autoStart: true; uiLoading: no; uiError: no; maxTrack: 1; warmupTolerance: 10; missTolerance: 8; filterMinCF: 0.0001; filterBeta: 0.005;"
+          color-space="sRGB"
+          renderer="colorManagement: true, physicallyCorrectLights: true"
+          vr-mode-ui="enabled: false"
+          device-orientation-permission-ui="enabled: false">
+
+          <a-assets>
+            <a-asset-item id="door-char-asset" src="maya/zyougi_saisin.glb"></a-asset-item>
+            <img id="door-chevron-img" src="${chevronUrl}">
+            ${cardAssetsHTML}
+          </a-assets>
+
+          <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+          <a-entity light="type: ambient; color: #ffffff; intensity: 2.0;"></a-entity>
+          <a-entity light="type: directional; color: #ffffff; intensity: 1.0;" position="1 2 1"></a-entity>
+
+          ${targetsHTML}
         </a-scene>
       `;
 
-      const arrowGroup = document.getElementById('bottom-depth-arrow-group');
-      const count = 4;
+      DOORS_LIST.forEach(door => {
+        const arrowGroup = document.getElementById(`bottom-depth-arrow-group-${door.index}`);
+        for (let i = 0; i < 4; i++) {
+          const chev = document.createElement('a-plane');
+          chev.setAttribute('src', '#door-chevron-img');
+          chev.setAttribute('width', '0.62');
+          chev.setAttribute('height', '0.62');
+          chev.setAttribute('material', 'shader: flat; transparent: true; side: double;');
 
-      for (let i = 0; i < count; i++) {
-        const chev = document.createElement('a-plane');
-        chev.setAttribute('src', '#door-chevron-img');
-        chev.setAttribute('width', '0.62');
-        chev.setAttribute('height', '0.62');
-        chev.setAttribute('material', 'shader: flat; transparent: true; side: double;');
+          const yPos = -(i * 0.08);
+          const zPos = 0.15 - (i * 0.30);
+          chev.setAttribute('position', `0 ${yPos.toFixed(2)} ${zPos.toFixed(2)}`);
+          chev.setAttribute('rotation', '-55 0 90');
 
-        const yPos = -(i * 0.08);
-        const zPos = 0.15 - (i * 0.30);
-        chev.setAttribute('position', `0 ${yPos.toFixed(2)} ${zPos.toFixed(2)}`);
-        chev.setAttribute('rotation', '-55 0 90');
+          chev.setAttribute('animation__wave', {
+            property: 'scale',
+            from: '0.90 0.90 0.90',
+            to: '1.16 1.16 1.16',
+            dir: 'alternate',
+            dur: 450,
+            delay: i * 160,
+            easing: 'easeInOutSine',
+            loop: true
+          });
 
-        const delayMs = i * 160;
-        chev.setAttribute('animation__wave', {
-          property: 'scale',
-          from: '0.90 0.90 0.90',
-          to: '1.16 1.16 1.16',
-          dir: 'alternate',
-          dur: 450,
-          delay: delayMs,
-          easing: 'easeInOutSine',
-          loop: true
-        });
-
-        arrowGroup.appendChild(chev);
-      }
+          arrowGroup.appendChild(chev);
+        }
+      });
 
       const sceneEl = document.getElementById('ar-scene');
       const attachEvents = () => {
-        const target0 = document.getElementById('target-0');
-        if (!target0) return;
-        target0.addEventListener('targetFound', () => {
-          hudTitle.textContent = `✨ ${config.cardTitle}`;
-          hudTitle.style.color = "#34d399";
-          hudMsg.textContent = `${config.arrowLabel}（中に入ったら「部屋を読み取る」を押してね）`;
-        });
-        target0.addEventListener('targetLost', () => {
-          hudTitle.textContent = `🚪 ${config.name}の扉スキャン中`;
-          hudTitle.style.color = "#38bdf8";
-          hudMsg.textContent = `${config.name}のドアマーカーにカメラをかざしてください`;
+        DOORS_LIST.forEach(door => {
+          const targetEl = document.getElementById(`target-${door.index}`);
+          if (!targetEl) return;
+
+          targetEl.addEventListener('targetFound', () => {
+            lastDetectedRoomKey = door.roomKey;
+            hudTitle.textContent = `✨ ${door.cardTitle}`;
+            hudTitle.style.color = "#34d399";
+            hudMsg.textContent = `${door.arrowLabel}（中に入ったら下の緑ボタンを押してね）`;
+            updateMinimap(door.roomKey, 'door', `入口：${door.name}`);
+          });
+
+          targetEl.addEventListener('targetLost', () => {
+            hudTitle.textContent = "🚪 扉マーカーをスキャン中";
+            hudTitle.style.color = "#38bdf8";
+            hudMsg.textContent = "ドアに貼られたマーカーにカメラをかざしてください";
+          });
         });
       };
 
       if (sceneEl.hasLoaded) attachEvents();
       else sceneEl.addEventListener('loaded', attachEvents);
     });
-
-    function switchDoor(doorKey) {
-      if (doorKey === currentDoorKey) return;
-      window.location.href = `?door=${doorKey}`;
-    }
   </script>
 </body>
 </html>
